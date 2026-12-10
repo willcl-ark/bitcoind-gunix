@@ -199,7 +199,7 @@ stdenv.mkDerivation {
     # package.sh's own final step, the one line we cut off it:
     # ACTUAL_OUTDIR is $out (setup.sh renamed the OUTDIR we handed in).
     mv --no-target-directory "$OUTDIR" "$ACTUAL_OUTDIR"
-    echo "PACKAGED ${hostTriple} (no upstream gate — see default.nix):"
+    echo "PACKAGED ${hostTriple}:"
     for f in "$out"/*; do
       echo "  $(sha256sum "$f" | cut -d' ' -f1)  $(basename "$f")"
     done

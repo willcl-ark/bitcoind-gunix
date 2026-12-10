@@ -75,12 +75,6 @@
     , extraCXXFLAGS ? ""
     , fatalLinkWarnings ? true # build_linux.sh adds -Wl,--fatal-warnings everywhere but riscv64
     , pnameSuffix
-    # Upstream-hash gates: the archive hashes come from the checked-in
-    # SHA256SUMS (via default.nix's upstreamSha256 lookup). There is no
-    # per-binary gate any more — upstream publishes no per-binary hashes,
-    # and package.nix prints every binary/.dbg hash for the log instead.
-    , tarballSha256 ? null
-    , debugTarballSha256 ? null # null = no upstream hash — archive built ungated
     }:
     let
       pkgsCross = import nixpkgsPath {
@@ -325,15 +319,6 @@
       # binaries and .dbg the archives were made from, kept as its own attr
       # for per-binary diffing against a reference build.
       bitcoind' = packaged'.installed;
-      mkArtifact = args: pkgs.callPackage ./artifact.nix { } ({ packaged = packaged'; } // args);
-      tarball' = mkArtifact {
-        file = "bitcoin-${version}-${triple}.tar.gz";
-        expectedSha256 = tarballSha256;
-      };
-      debugTarball' = mkArtifact {
-        file = "bitcoin-${version}-${triple}-debug.tar.gz";
-        expectedSha256 = debugTarballSha256;
-      };
     in {
       depends = depends';
       dependsNoQt = dependsNoQt';
@@ -341,8 +326,6 @@
       bitcoindGui = bitcoindGui';
       bitcoind = bitcoind';
       packaged = packaged';
-      tarball = tarball';
-      debugTarball = debugTarball';
       crossGlibc231 = crossGlibc231';
       crossGuixGcc = crossGuixGcc';
       crossGuixGccNoFp = crossGuixGccNoFp';

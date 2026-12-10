@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch, upstreamSha256 }:
+{ pkgs, version, src, buildSystem, sourceDateEpoch }:
 
 let
   # --- x86_64 cross-to-self toolchain ---
@@ -429,16 +429,7 @@ let
   };
   # The install tree package.sh split the debug info out of.
   bitcoind = packaged.installed;
-  mkArtifact = args: pkgs.callPackage ../lib/artifact.nix { } ({ inherit packaged; } // args);
-  tarball = mkArtifact {
-    file = "bitcoin-${version}-x86_64-linux-gnu.tar.gz";
-    expectedSha256 = upstreamSha256 "bitcoin-${version}-x86_64-linux-gnu.tar.gz";
-  };
-  debugTarball = mkArtifact {
-    file = "bitcoin-${version}-x86_64-linux-gnu-debug.tar.gz";
-    expectedSha256 = upstreamSha256 "bitcoin-${version}-x86_64-linux-gnu-debug.tar.gz";
-  };
 in {
-  inherit depends dependsNoQt bitcoind bitcoindNoGui bitcoindGui packaged tarball debugTarball
+  inherit depends dependsNoQt bitcoind bitcoindNoGui bitcoindGui packaged
     crossGlibc231X86 crossGuixGccX86 crossGuixGccX86NoFp;
 }

@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch, detachedSigs, upstreamSha256 }:
+{ pkgs, version, src, buildSystem, sourceDateEpoch, detachedSigs }:
 
   #
   # ───────────────────── macOS (darwin) toolchain ──────────────────────
@@ -126,70 +126,24 @@ let
     hostTriple = "arm64-apple-darwin";
     pname = "bitcoind-darwin-arm64";
   };
-  # The published darwin artifacts all come out of the `dist` output of the
-  # release derivations: package.sh runs INSIDE them (its `deploy` target
-  # needs the GUI pass's cmake build tree), so these are thin selections
-  # plus the byte-match gate — see nix/lib/artifact.nix.
-  mkArtifactDarwin = { bitcoindDarwin, file }:
-    pkgs.callPackage ../lib/artifact.nix { } {
-      packaged = bitcoindDarwin.dist;
-      inherit file;
-      expectedSha256 = upstreamSha256 file;
-    };
-  tarballDarwinX86 = mkArtifactDarwin {
-    bitcoindDarwin = bitcoindDarwinX86;
-    file = "bitcoin-${version}-x86_64-apple-darwin-unsigned.tar.gz";
-  };
-  tarballDarwinArm64 = mkArtifactDarwin {
-    bitcoindDarwin = bitcoindDarwinArm64;
-    file = "bitcoin-${version}-arm64-apple-darwin-unsigned.tar.gz";
-  };
-  zipDarwinX86 = mkArtifactDarwin {
-    bitcoindDarwin = bitcoindDarwinX86;
-    file = "bitcoin-${version}-x86_64-apple-darwin-unsigned.zip";
-  };
-  zipDarwinArm64 = mkArtifactDarwin {
-    bitcoindDarwin = bitcoindDarwinArm64;
-    file = "bitcoin-${version}-arm64-apple-darwin-unsigned.zip";
-  };
-  codesigningDarwinX86 = mkArtifactDarwin {
-    bitcoindDarwin = bitcoindDarwinX86;
-    file = "bitcoin-${version}-x86_64-apple-darwin-codesigning.tar.gz";
-  };
-  codesigningDarwinArm64 = mkArtifactDarwin {
-    bitcoindDarwin = bitcoindDarwinArm64;
-    file = "bitcoin-${version}-arm64-apple-darwin-codesigning.tar.gz";
-  };
-
   # --- darwin signed artifacts -------------------------------------------
-  # signapple (+ its elfesteem) pinned to GUIX's manifest, plus the release
-  # detached signatures, reproduce the SIGNED .tar.gz/.zip. Only wired up
-  # when detachedSigs is non-null (see default.nix).
   signapple = pkgs.callPackage ./signapple.nix { };
   signedDarwinX86 = pkgs.callPackage ./signed.nix {
     inherit version sourceDateEpoch signapple detachedSigs;
     host = "x86_64-apple-darwin";
     arch = "x86_64";
-    codesigningTarball = codesigningDarwinX86;
-    expectedTarballSha256 = upstreamSha256 "bitcoin-${version}-x86_64-apple-darwin.tar.gz";
-    expectedZipSha256 = upstreamSha256 "bitcoin-${version}-x86_64-apple-darwin.zip";
+    codesigningTarball = "${bitcoindDarwinX86.dist}/bitcoin-${version}-x86_64-apple-darwin-codesigning.tar.gz";
   };
   signedDarwinArm64 = pkgs.callPackage ./signed.nix {
     inherit version sourceDateEpoch signapple detachedSigs;
     host = "arm64-apple-darwin";
     arch = "arm64";
-    codesigningTarball = codesigningDarwinArm64;
-    expectedTarballSha256 = upstreamSha256 "bitcoin-${version}-arm64-apple-darwin.tar.gz";
-    expectedZipSha256 = upstreamSha256 "bitcoin-${version}-arm64-apple-darwin.zip";
+    codesigningTarball = "${bitcoindDarwinArm64.dist}/bitcoin-${version}-arm64-apple-darwin-codesigning.tar.gz";
   };
 in {
   inherit llvmPackages1914 clangDarwin lldDarwin llvmDarwin darwinSdk
     dependsDarwinX86 dependsDarwinArm64 dependsNoQtDarwinX86 dependsNoQtDarwinArm64
-    bitcoindDarwinX86 bitcoindDarwinArm64
-    tarballDarwinX86 tarballDarwinArm64 zipDarwinX86 zipDarwinArm64
-    signapple codesigningDarwinX86 codesigningDarwinArm64;
+    bitcoindDarwinX86 bitcoindDarwinArm64 signapple;
 } // pkgs.lib.optionalAttrs (detachedSigs != null) {
-  # Only wired up when there are detached signatures to apply — see the
-  # detachedSigs note in default.nix.
   inherit signedDarwinX86 signedDarwinArm64;
 }

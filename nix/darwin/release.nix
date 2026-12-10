@@ -266,7 +266,7 @@ gcc14Stdenv.mkDerivation {
   # against the checked-in SHA256SUMS. Print every hash for the log — that
   # is what localizes an archive divergence to one binary.
   postFixup = ''
-    echo "BUILT (no per-binary upstream gate — archive gates downstream): ${hostTriple}"
+    echo "BUILT ${hostTriple}:"
     for rel in \
       bin/bitcoin bin/bitcoin-cli bin/bitcoind bin/bitcoin-qt bin/bitcoin-tx \
       bin/bitcoin-util bin/bitcoin-wallet \

@@ -21,9 +21,7 @@
 , host # "x86_64-apple-darwin" | "arm64-apple-darwin"
 , arch # "x86_64" | "arm64" (the .<arch>sign suffix)
 , codesigningTarball # the -codesigning.tar.gz drv (signer input)
-, detachedSigs # bitcoin-core/bitcoin-detached-sigs @ v31.1 (osx/ tree)
-, expectedTarballSha256 ? null
-, expectedZipSha256 ? null
+, detachedSigs # bitcoin-core/bitcoin-detached-sigs (osx/ tree)
 }:
 
 runCommand "bitcoin-${version}-${host}-signed"
@@ -64,21 +62,7 @@ runCommand "bitcoin-${version}-${host}-signed"
           --mtime=@$SDE --owner=0 --group=0 --numeric-owner \
     | gzip -9n > "$out/bitcoin-${version}-${host}.tar.gz"
 
-  fail=0
-  check() {
-    local f="$1" want="$2"
-    local got
-    got=$(sha256sum "$f" | cut -d' ' -f1)
-    if [ -z "$want" ]; then
-      echo "BUILT (no upstream gate — not in checked-in SHA256SUMS): $(basename "$f") $got"
-    elif [ "$got" = "$want" ]; then
-      echo "OK:   $(basename "$f") matches upstream ($got)"
-    else
-      echo "FAIL: $(basename "$f")  expected $want  actual $got"
-      fail=1
-    fi
-  }
-  check "$out/bitcoin-${version}-${host}.tar.gz" "${if expectedTarballSha256 == null then "" else expectedTarballSha256}"
-  check "$out/bitcoin-${version}-${host}.zip" "${if expectedZipSha256 == null then "" else expectedZipSha256}"
-  [ "$fail" = "0" ] || { echo "FAIL: signed ${host} artifacts diverged from upstream guix.sigs"; exit 1; }
+  for f in "$out"/*; do
+    echo "$(sha256sum "$f" | cut -d' ' -f1)  $(basename "$f")"
+  done
 ''

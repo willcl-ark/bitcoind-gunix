@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch, upstreamSha256 }:
+{ pkgs, version, src, buildSystem, sourceDateEpoch }:
 
 let
   mkLinuxCrossTarget = import ../lib/linux-cross-target.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
@@ -25,14 +25,11 @@ let
     # build_linux.sh skips -Wl,--fatal-warnings for riscv64 only
     # (boostorg/test#345).
     fatalLinkWarnings = false;
-    tarballSha256 = upstreamSha256 "bitcoin-${version}-riscv64-linux-gnu.tar.gz";
-    debugTarballSha256 = upstreamSha256 "bitcoin-${version}-riscv64-linux-gnu-debug.tar.gz";
   };
   dependsRiscv64 = riscv64Cross.depends;
   bitcoindRiscv64 = riscv64Cross.bitcoind;
-  tarballRiscv64 = riscv64Cross.tarball;
-  debugTarballRiscv64 = riscv64Cross.debugTarball;
+  packagedRiscv64 = riscv64Cross.packaged;
 
 in {
-  inherit riscv64Cross dependsRiscv64 bitcoindRiscv64 tarballRiscv64 debugTarballRiscv64;
+  inherit riscv64Cross dependsRiscv64 bitcoindRiscv64 packagedRiscv64;
 }

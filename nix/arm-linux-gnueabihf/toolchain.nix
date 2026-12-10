@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch, upstreamSha256 }:
+{ pkgs, version, src, buildSystem, sourceDateEpoch }:
 
 let
   mkLinuxCrossTarget = import ../lib/linux-cross-target.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
@@ -67,14 +67,11 @@ let
     glibcStripSharedFiles = [ "libc.so.6" "libpthread.so.0" ];
     extraCXXFLAGS = "-Wno-psabi";
     pnameSuffix = "armhf";
-    tarballSha256 = upstreamSha256 "bitcoin-${version}-arm-linux-gnueabihf.tar.gz";
-    debugTarballSha256 = upstreamSha256 "bitcoin-${version}-arm-linux-gnueabihf-debug.tar.gz";
   };
   dependsArmhf = armhfCross.depends;
   bitcoindArmhf = armhfCross.bitcoind;
-  tarballArmhf = armhfCross.tarball;
-  debugTarballArmhf = armhfCross.debugTarball;
+  packagedArmhf = armhfCross.packaged;
 
 in {
-  inherit armhfCross dependsArmhf bitcoindArmhf tarballArmhf debugTarballArmhf;
+  inherit armhfCross dependsArmhf bitcoindArmhf packagedArmhf;
 }

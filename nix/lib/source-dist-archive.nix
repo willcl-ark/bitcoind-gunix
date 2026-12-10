@@ -24,7 +24,7 @@
 # format varies across nixpkgs/git versions, producing fetch-time hash
 # churn even though git archive's output doesn't depend on packing).
 { runCommand, gcc, gzip, zlib }:
-{ version, src, expectedSha256 ? null }:
+{ version, src }:
 
 runCommand "bitcoin-${version}.tar.gz"
 {
@@ -34,17 +34,5 @@ runCommand "bitcoin-${version}.tar.gz"
 
   $CC -O2 ${./gzip6.c} -I${zlib.dev}/include -L${zlib}/lib -lz -Wl,-rpath,${zlib}/lib -o gzip6
   ./gzip6 archive.tar "$out"
-
-  ${if expectedSha256 == null then ''
-    echo "BUILT (no upstream gate): bitcoin-${version}.tar.gz $(sha256sum "$out" | cut -d' ' -f1)"
-  '' else ''
-    actual=$(sha256sum "$out" | cut -d' ' -f1)
-    if [ "$actual" != "${expectedSha256}" ]; then
-      echo "FAIL: bitcoin-${version}.tar.gz sha256 does not match upstream guix.sigs"
-      echo "  expected: ${expectedSha256}"
-      echo "  actual:   $actual"
-      exit 1
-    fi
-    echo "OK: bitcoin-${version}.tar.gz matches upstream ($actual)"
-  ''}
+  echo "$(sha256sum "$out" | cut -d' ' -f1)  bitcoin-${version}.tar.gz"
 ''

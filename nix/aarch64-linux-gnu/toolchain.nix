@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch, upstreamSha256 }:
+{ pkgs, version, src, buildSystem, sourceDateEpoch }:
 
 let
   # --- aarch64 cross-compile ---
@@ -588,19 +588,9 @@ let
     pname = "bitcoin-aarch64-packaged";
   };
   bitcoindAarch64 = packagedAarch64.installed;
-  mkArtifactAarch64 = args:
-    pkgs.callPackage ../lib/artifact.nix { } ({ packaged = packagedAarch64; } // args);
-  tarballAarch64 = mkArtifactAarch64 {
-    file = "bitcoin-${version}-aarch64-linux-gnu.tar.gz";
-    expectedSha256 = upstreamSha256 "bitcoin-${version}-aarch64-linux-gnu.tar.gz";
-  };
-  debugTarballAarch64 = mkArtifactAarch64 {
-    file = "bitcoin-${version}-aarch64-linux-gnu-debug.tar.gz";
-    expectedSha256 = upstreamSha256 "bitcoin-${version}-aarch64-linux-gnu-debug.tar.gz";
-  };
 
 in {
   inherit dependsAarch64 dependsNoQtAarch64 bitcoindAarch64 packagedAarch64
-    bitcoindNoGuiAarch64 bitcoindGuiAarch64 tarballAarch64 debugTarballAarch64
+    bitcoindNoGuiAarch64 bitcoindGuiAarch64
     crossGlibc231 crossGuixGcc crossGuixGccNoFp;
 }

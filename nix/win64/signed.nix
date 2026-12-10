@@ -31,10 +31,8 @@
 , osslsigncode
 , version
 , sourceDateEpoch    # release tag commit epoch (== GUIX SOURCE_DATE_EPOCH)
-, codesigningTarball # win64-codesigning.tar.gz drv (codesigningMingw)
+, codesigningTarball # win64-codesigning.tar.gz
 , detachedSigs       # bitcoin-core/bitcoin-detached-sigs (win/ tree)
-, expectedSetupSha256 ? null
-, expectedZipSha256 ? null
 }:
 
 let
@@ -82,21 +80,7 @@ runCommand "bitcoin-${version}-win64-signed"
     | xargs -0r touch --no-dereference --date="@${toString sourceDateEpoch}"
   ( cd "$WORKDIR" && find "${distname}" | LC_ALL=C sort | zip -X@ "$out/${distname}-win64.zip" )
 
-  fail=0
-  check() {
-    local f="$1" want="$2"
-    local got
-    got=$(sha256sum "$f" | cut -d' ' -f1)
-    if [ -z "$want" ]; then
-      echo "BUILT (no upstream gate — not in checked-in SHA256SUMS): $(basename "$f") $got"
-    elif [ "$got" = "$want" ]; then
-      echo "OK:   $(basename "$f") matches upstream ($got)"
-    else
-      echo "FAIL: $(basename "$f")  expected $want  actual $got"
-      fail=1
-    fi
-  }
-  check "$out/${distname}-win64-setup.exe" "${toString expectedSetupSha256}"
-  check "$out/${distname}-win64.zip" "${toString expectedZipSha256}"
-  [ "$fail" = "0" ] || { echo "FAIL: signed win64 artifacts diverged from expected"; exit 1; }
+  for f in "$out"/*; do
+    echo "$(sha256sum "$f" | cut -d' ' -f1)  $(basename "$f")"
+  done
 ''

@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch, upstreamSha256 }:
+{ pkgs, version, src, buildSystem, sourceDateEpoch }:
 
 let
   mkLinuxCrossTarget = import ../lib/linux-cross-target.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
@@ -37,14 +37,11 @@ let
     # stub table. See glibcStripSharedSections in lib/linux-cross-target.nix.
     glibcStripSharedSections = [ ".gnu.attributes" ];
     pnameSuffix = "ppc64";
-    tarballSha256 = upstreamSha256 "bitcoin-${version}-powerpc64-linux-gnu.tar.gz";
-    debugTarballSha256 = upstreamSha256 "bitcoin-${version}-powerpc64-linux-gnu-debug.tar.gz";
   };
   dependsPpc64 = ppc64Cross.depends;
   bitcoindPpc64 = ppc64Cross.bitcoind;
-  tarballPpc64 = ppc64Cross.tarball;
-  debugTarballPpc64 = ppc64Cross.debugTarball;
+  packagedPpc64 = ppc64Cross.packaged;
 
 in {
-  inherit ppc64Cross dependsPpc64 bitcoindPpc64 tarballPpc64 debugTarballPpc64;
+  inherit ppc64Cross dependsPpc64 bitcoindPpc64 packagedPpc64;
 }

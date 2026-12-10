@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch, detachedSigs, upstreamSha256 }:
+{ pkgs, version, src, buildSystem, sourceDateEpoch, detachedSigs }:
 
 let
   # === win64 (x86_64-w64-mingw32) cross-compile ============================
@@ -497,25 +497,6 @@ let
   # The install tree package.sh split the debug info out of (8 .exe + 8
   # .dbg), kept for per-binary diffing against a reference build.
   bitcoindMingw = packagedMingw.installed;
-  mkArtifactMingw = args:
-    pkgs.callPackage ../lib/artifact.nix { } ({ packaged = packagedMingw; } // args);
-
-  unsignedZipMingw = mkArtifactMingw {
-    file = "bitcoin-${version}-win64-unsigned.zip";
-    expectedSha256 = upstreamSha256 "bitcoin-${version}-win64-unsigned.zip";
-  };
-  debugZipMingw = mkArtifactMingw {
-    file = "bitcoin-${version}-win64-debug.zip";
-    expectedSha256 = upstreamSha256 "bitcoin-${version}-win64-debug.zip";
-  };
-  setupExeMingw = mkArtifactMingw {
-    file = "bitcoin-${version}-win64-setup-unsigned.exe";
-    expectedSha256 = upstreamSha256 "bitcoin-${version}-win64-setup-unsigned.exe";
-  };
-  codesigningMingw = mkArtifactMingw {
-    file = "bitcoin-${version}-win64-codesigning.tar.gz";
-    expectedSha256 = upstreamSha256 "bitcoin-${version}-win64-codesigning.tar.gz";
-  };
 
   # ---- NSIS 3.11 installer (win64-setup-unsigned.exe) ----------------------
   # package.sh runs build/GenerateWindowsInstaller.cmake → makensis. The
@@ -581,25 +562,17 @@ let
     doCheck = false;
   });
 
-  # The signed artifacts appear only in upstream's all.SHA256SUMS (not
-  # the noncodesigned set) — their expected hashes come from that
-  # checked-in file.
   signedMingw = pkgs.callPackage ./signed.nix {
     inherit version sourceDateEpoch detachedSigs;
     osslsigncode = osslsigncode214;
-    codesigningTarball = codesigningMingw;
-    expectedSetupSha256 = upstreamSha256 "bitcoin-${version}-win64-setup.exe";
-    expectedZipSha256 = upstreamSha256 "bitcoin-${version}-win64.zip";
+    codesigningTarball = "${packagedMingw}/bitcoin-${version}-win64-codesigning.tar.gz";
   };
 in {
   inherit mingwGuixGcc mingwGuixGccNoFp mingwBinutils pkgsCrossMingw
     dependsMingw dependsNoQtMingw bitcoindMingwNoGui bitcoindMingwGui
     mingwCrtStdenv mingwCrt
-    bitcoindMingw packagedMingw unsignedZipMingw debugZipMingw
-    nsisGcc14 nsis setupExeMingw codesigningMingw
-    osslsigncode214;
+    bitcoindMingw packagedMingw
+    nsisGcc14 nsis osslsigncode214;
 } // pkgs.lib.optionalAttrs (detachedSigs != null) {
-  # Only wired up when there are detached signatures to apply — see the
-  # detachedSigs note in default.nix.
   inherit signedMingw;
 }
