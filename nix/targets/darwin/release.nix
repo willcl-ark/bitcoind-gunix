@@ -108,7 +108,7 @@ gcc14Stdenv.mkDerivation {
     # target; darwin's package.sh has to run INSIDE this derivation because
     # its `deploy` target needs the GUI pass's cmake build tree.
     up="$NIX_BUILD_TOP/bitcoin-${version}/contrib/guix/libexec"
-    bash ${../lib/guix-setup.sh} "$up/setup.sh" "$NIX_BUILD_TOP/setup.sh"
+    bash ${../../lib/guix-setup.sh} "$up/setup.sh" "$NIX_BUILD_TOP/setup.sh"
     grep -qx 'rm -rf "$ACTUAL_OUTDIR"' "$up/package.sh" \
       || { echo "package.sh no longer ends with the expected outdir block"; exit 1; }
     sed -n '/^rm -rf "\$ACTUAL_OUTDIR"$/q;p' "$up/package.sh" \

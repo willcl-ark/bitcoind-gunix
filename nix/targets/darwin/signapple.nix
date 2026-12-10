@@ -12,7 +12,7 @@
 }:
 
 let
-  pins = import ../pins.nix;
+  pins = import ../../pins.nix;
 
   # signapple `apply` calls certvalidator.ValidationContext(additional_critical_extensions=...),
   # which only exists in achow101's fork.

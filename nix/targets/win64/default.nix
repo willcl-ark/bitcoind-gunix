@@ -1,7 +1,7 @@
 { pkgs, common, version, src, buildSystem, sourceDateEpoch, detachedSigs }:
 
 let
-  pins = import ../pins.nix;
+  pins = import ../../pins.nix;
   mingwTriple = "x86_64-w64-mingw32";
 
   # Separate clean cross import avoids a splice cycle with pkgsCrossMingw's windows overlay.
@@ -12,15 +12,15 @@ let
   };
 
   # Unpatched binutils 2.44 for CRT/winpthreads and NSIS stubs (no unaligned-default patch).
-  mingwCrtBinutils = import ../lib/cross-binutils.nix {
+  mingwCrtBinutils = import ../../lib/cross-binutils.nix {
     inherit pkgs;
     pkgsCross = mingwBootSet;
     pin = pins.binutils244;
     patches = [
-      ../patches/binutils-2.41-fix-cross.patch
-      ../patches/binutils-loongson-workaround.patch
-      ../patches/binutils-cross-windres.patch
-      ../patches/binutils-mingw-w64-deterministic.patch
+      ../../patches/binutils-2.41-fix-cross.patch
+      ../../patches/binutils-loongson-workaround.patch
+      ../../patches/binutils-cross-windres.patch
+      ../../patches/binutils-mingw-w64-deterministic.patch
     ];
     compressedDebugSections = "no";
   };
@@ -132,10 +132,10 @@ let
   };
 
   # PE debug sections must stay uncompressed so COMDAT section names match their symbols.
-  mingwBinutils = import ../lib/cross-binutils.nix {
+  mingwBinutils = import ../../lib/cross-binutils.nix {
     inherit pkgs;
     pkgsCross = pkgsCrossMingw;
-    patches = [ ../patches/binutils-unaligned-default.patch ];
+    patches = [ ../../patches/binutils-unaligned-default.patch ];
     compressedDebugSections = "no";
   };
   mingwBintools = pkgsCrossMingw.stdenv.cc.bintools.override {
@@ -165,8 +165,8 @@ let
         "--with-ld=${mingwBinutils}/bin/${mingwTriple}-ld"
       ];
       patches = (old.patches or [ ]) ++ [
-        ../patches/gcc-ssa-generation.patch
-        ../patches/gcc-debug-canon-prefix-map.patch
+        ../../patches/gcc-ssa-generation.patch
+        ../../patches/gcc-debug-canon-prefix-map.patch
       ];
       dontStrip = true;
       preConfigure = (old.preConfigure or "") + gasCfiPreConfigure mingwBinutils;
@@ -214,7 +214,7 @@ let
     });
   });
 
-  nsis = pkgs.callPackage ./nsis-toolchain.nix {
+  nsis = pkgs.callPackage ./nsis.nix {
     inherit common;
     nsisCC = nsisGcc14;
     mingwInclude = "${mingwCrt.dev}/include";
@@ -222,14 +222,14 @@ let
     hostTriple = mingwTriple;
   };
 
-  dependsNoQtMingw = pkgs.callPackage ../lib/depends.nix {
+  dependsNoQtMingw = pkgs.callPackage ../../lib/depends.nix {
     inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = mingwTriple;
     buildQt = false;
     crossInputs = mingwCrossInputs;
   };
-  dependsMingw = pkgs.callPackage ../lib/depends.nix {
+  dependsMingw = pkgs.callPackage ../../lib/depends.nix {
     inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = mingwTriple;
@@ -250,17 +250,17 @@ let
     canonDepends = true;
     hostTriple = mingwTriple;
   };
-  bitcoindMingwNoGui = pkgs.callPackage ../lib/release-cross.nix (mingwReleaseArgs // {
+  bitcoindMingwNoGui = pkgs.callPackage ../../lib/release-cross.nix (mingwReleaseArgs // {
     pname = "bitcoind-win64-nogui";
     depends = dependsNoQtMingw;
   });
-  bitcoindMingwGui = pkgs.callPackage ../lib/release-cross.nix (mingwReleaseArgs // {
+  bitcoindMingwGui = pkgs.callPackage ../../lib/release-cross.nix (mingwReleaseArgs // {
     pname = "bitcoind-win64-gui";
     depends = dependsMingw;
     guiOnly = true;
   });
 
-  packagedMingw = pkgs.callPackage ../lib/package.nix {
+  packagedMingw = pkgs.callPackage ../../lib/package.nix {
     inherit version src sourceDateEpoch nsis;
     hostTriple = mingwTriple;
     noGui = bitcoindMingwNoGui;
@@ -282,10 +282,21 @@ let
     codesigningTarball = "${packagedMingw}/bitcoin-${version}-win64-codesigning.tar.gz";
   };
 in {
-  inherit mingwGuixGcc mingwGuixGccNoFp mingwBinutils pkgsCrossMingw
-    dependsMingw dependsNoQtMingw bitcoindMingwNoGui bitcoindMingwGui
-    mingwCrtStdenv mingwCrt bitcoindMingw packagedMingw
-    nsisGcc14 nsis osslsigncode214;
+  depends = dependsMingw;
+  dependsNoQt = dependsNoQtMingw;
+  bitcoindNoGui = bitcoindMingwNoGui;
+  bitcoindGui = bitcoindMingwGui;
+  bitcoind = bitcoindMingw;
+  packaged = packagedMingw;
+  toolchain = {
+    gcc = mingwGuixGcc;
+    gccNoFp = mingwGuixGccNoFp;
+    binutils = mingwBinutils;
+    crt = mingwCrt;
+    crtStdenv = mingwCrtStdenv;
+    inherit nsisGcc14 nsis;
+    osslsigncode = osslsigncode214;
+  };
 } // pkgs.lib.optionalAttrs (detachedSigs != null) {
-  inherit signedMingw;
+  signed = signedMingw;
 }

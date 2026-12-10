@@ -1,123 +1,131 @@
-{ pkgs ? import <nixpkgs> {}
-}:
+{ pkgs ? import <nixpkgs> { } }:
 
 let
+  inherit (pkgs) lib;
   release = import ./nix/release.nix;
   inherit (release) version sourceDateEpoch;
+
+  buildSystem = pkgs.stdenv.hostPlatform.system;
+  common = pkgs.callPackage ./nix/lib/common.nix { };
 
   src = pkgs.fetchurl {
     name = "bitcoin-${version}.tar.gz";
     inherit (release.src) url hash;
   };
 
-  buildSystem = pkgs.stdenv.hostPlatform.system;
-
   signedFlow = release.detachedSigs != null;
   detachedSigs = if !signedFlow then null else pkgs.fetchgit {
     inherit (release.detachedSigs) url rev hash;
     leaveDotGit = true;
   };
-  common = pkgs.callPackage ./nix/lib/common.nix { };
-
-  codesignaturesArchive = if !signedFlow then null else
-    import ./nix/lib/codesignatures.nix
-      { inherit (pkgs) runCommand git; inherit (common) gzip6; }
-      {
-        name = "bitcoin-${version}-codesignatures-${version}.tar.gz";
-        src = detachedSigs;
-      };
 
   sourceDistArchive = pkgs.callPackage ./nix/lib/source-dist-archive.nix { inherit (common) gzip6; } {
     inherit version src;
   };
 
-  aarch64 = import ./nix/aarch64-linux-gnu/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
-  riscv64 = import ./nix/riscv64-linux-gnu/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
-  armhf   = import ./nix/arm-linux-gnueabihf/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
-  ppc64   = import ./nix/powerpc64-linux-gnu/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
-  x86     = import ./nix/x86_64-linux-gnu/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
-  darwin  = import ./nix/darwin/toolchain.nix { inherit pkgs common version src sourceDateEpoch detachedSigs; };
-  win64   = import ./nix/win64/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch detachedSigs; };
-
-  artifactTable = [
-    # aarch64-linux-gnu
-    { file = "${aarch64.packagedAarch64}/bitcoin-${version}-aarch64-linux-gnu-debug.tar.gz"; }
-    { file = "${aarch64.packagedAarch64}/bitcoin-${version}-aarch64-linux-gnu.tar.gz"; }
-    # arm-linux-gnueabihf
-    { file = "${armhf.packagedArmhf}/bitcoin-${version}-arm-linux-gnueabihf-debug.tar.gz"; }
-    { file = "${armhf.packagedArmhf}/bitcoin-${version}-arm-linux-gnueabihf.tar.gz"; }
-    # arm64-apple-darwin (signed first)
-    { signed = true; file = "${darwin.signedDarwinArm64}/bitcoin-${version}-arm64-apple-darwin.tar.gz"; }
-    { signed = true; file = "${darwin.signedDarwinArm64}/bitcoin-${version}-arm64-apple-darwin.zip"; }
-    { file = "${darwin.bitcoindDarwinArm64.dist}/bitcoin-${version}-arm64-apple-darwin-codesigning.tar.gz"; }
-    { file = "${darwin.bitcoindDarwinArm64.dist}/bitcoin-${version}-arm64-apple-darwin-unsigned.tar.gz"; }
-    { file = "${darwin.bitcoindDarwinArm64.dist}/bitcoin-${version}-arm64-apple-darwin-unsigned.zip"; }
-    # dist-archive
-    { signed = true; file = codesignaturesArchive; }
-    { file = sourceDistArchive; }
-    # powerpc64-linux-gnu
-    { file = "${ppc64.packagedPpc64}/bitcoin-${version}-powerpc64-linux-gnu-debug.tar.gz"; }
-    { file = "${ppc64.packagedPpc64}/bitcoin-${version}-powerpc64-linux-gnu.tar.gz"; }
-    # riscv64-linux-gnu
-    { file = "${riscv64.packagedRiscv64}/bitcoin-${version}-riscv64-linux-gnu-debug.tar.gz"; }
-    { file = "${riscv64.packagedRiscv64}/bitcoin-${version}-riscv64-linux-gnu.tar.gz"; }
-    # x86_64-apple-darwin (signed first)
-    { signed = true; file = "${darwin.signedDarwinX86}/bitcoin-${version}-x86_64-apple-darwin.tar.gz"; }
-    { signed = true; file = "${darwin.signedDarwinX86}/bitcoin-${version}-x86_64-apple-darwin.zip"; }
-    { file = "${darwin.bitcoindDarwinX86.dist}/bitcoin-${version}-x86_64-apple-darwin-codesigning.tar.gz"; }
-    { file = "${darwin.bitcoindDarwinX86.dist}/bitcoin-${version}-x86_64-apple-darwin-unsigned.tar.gz"; }
-    { file = "${darwin.bitcoindDarwinX86.dist}/bitcoin-${version}-x86_64-apple-darwin-unsigned.zip"; }
-    # x86_64-linux-gnu
-    { file = "${x86.packaged}/bitcoin-${version}-x86_64-linux-gnu-debug.tar.gz"; }
-    { file = "${x86.packaged}/bitcoin-${version}-x86_64-linux-gnu.tar.gz"; }
-    # x86_64-w64-mingw32 (win64) (signed first)
-    { signed = true; file = "${win64.signedMingw}/bitcoin-${version}-win64-setup.exe"; }
-    { signed = true; file = "${win64.signedMingw}/bitcoin-${version}-win64.zip"; }
-    { file = "${win64.packagedMingw}/bitcoin-${version}-win64-codesigning.tar.gz"; }
-    { file = "${win64.packagedMingw}/bitcoin-${version}-win64-debug.zip"; }
-    { file = "${win64.packagedMingw}/bitcoin-${version}-win64-setup-unsigned.exe"; }
-    { file = "${win64.packagedMingw}/bitcoin-${version}-win64-unsigned.zip"; }
-  ];
-  allArtifactsOrdered = map (a: a.file) artifactTable;
-  noncodesignedArtifacts =
-    map (a: a.file) (builtins.filter (a: !(a.signed or false)) artifactTable);
-
-  noncodesignedSha256sums = import ./nix/lib/sha256sums.nix
-    { inherit (pkgs) runCommandLocal coreutils gnused; }
-    {
-      name = "noncodesigned.SHA256SUMS";
-      files = noncodesignedArtifacts;
+  codesignaturesArchive = if !signedFlow then null else
+    pkgs.callPackage ./nix/lib/codesignatures.nix { inherit (common) gzip6; } {
+      name = "bitcoin-${version}-codesignatures-${version}.tar.gz";
+      src = detachedSigs;
     };
 
-  sha256sums = if !signedFlow then null else
-    import ./nix/lib/sha256sums.nix
-      { inherit (pkgs) runCommandLocal coreutils gnused; }
-      {
-        name = "all.SHA256SUMS";
-        files = allArtifactsOrdered;
-      };
+  mkLinuxTarget = import ./nix/lib/linux-target.nix {
+    inherit pkgs common version src buildSystem sourceDateEpoch;
+  };
+
+  darwin = import ./nix/targets/darwin {
+    inherit pkgs common version src sourceDateEpoch detachedSigs;
+  };
+
+  targets = {
+    x86_64-linux-gnu = import ./nix/targets/x86_64-linux-gnu.nix { inherit mkLinuxTarget; };
+    aarch64-linux-gnu = import ./nix/targets/aarch64-linux-gnu.nix { inherit pkgs buildSystem mkLinuxTarget; };
+    arm-linux-gnueabihf = import ./nix/targets/arm-linux-gnueabihf.nix { inherit pkgs mkLinuxTarget; };
+    powerpc64-linux-gnu = import ./nix/targets/powerpc64-linux-gnu.nix { inherit pkgs mkLinuxTarget; };
+    riscv64-linux-gnu = import ./nix/targets/riscv64-linux-gnu.nix { inherit mkLinuxTarget; };
+    inherit (darwin) x86_64-apple-darwin arm64-apple-darwin;
+    x86_64-w64-mingw32 = import ./nix/targets/win64 {
+      inherit pkgs common version src buildSystem sourceDateEpoch detachedSigs;
+    };
+  };
+
+  # Published artifacts in Guix's all.SHA256SUMS order (hosts alphabetically,
+  # dist-archive between arm64-apple-darwin and powerpc64-linux-gnu, signed first per host).
+  artifactTable = [
+    { file = "${targets.aarch64-linux-gnu.packaged}/bitcoin-${version}-aarch64-linux-gnu-debug.tar.gz"; }
+    { file = "${targets.aarch64-linux-gnu.packaged}/bitcoin-${version}-aarch64-linux-gnu.tar.gz"; }
+
+    { file = "${targets.arm-linux-gnueabihf.packaged}/bitcoin-${version}-arm-linux-gnueabihf-debug.tar.gz"; }
+    { file = "${targets.arm-linux-gnueabihf.packaged}/bitcoin-${version}-arm-linux-gnueabihf.tar.gz"; }
+
+    { signed = true; file = "${targets.arm64-apple-darwin.signed}/bitcoin-${version}-arm64-apple-darwin.tar.gz"; }
+    { signed = true; file = "${targets.arm64-apple-darwin.signed}/bitcoin-${version}-arm64-apple-darwin.zip"; }
+    { file = "${targets.arm64-apple-darwin.packaged}/bitcoin-${version}-arm64-apple-darwin-codesigning.tar.gz"; }
+    { file = "${targets.arm64-apple-darwin.packaged}/bitcoin-${version}-arm64-apple-darwin-unsigned.tar.gz"; }
+    { file = "${targets.arm64-apple-darwin.packaged}/bitcoin-${version}-arm64-apple-darwin-unsigned.zip"; }
+
+    { signed = true; file = codesignaturesArchive; }
+    { file = sourceDistArchive; }
+
+    { file = "${targets.powerpc64-linux-gnu.packaged}/bitcoin-${version}-powerpc64-linux-gnu-debug.tar.gz"; }
+    { file = "${targets.powerpc64-linux-gnu.packaged}/bitcoin-${version}-powerpc64-linux-gnu.tar.gz"; }
+
+    { file = "${targets.riscv64-linux-gnu.packaged}/bitcoin-${version}-riscv64-linux-gnu-debug.tar.gz"; }
+    { file = "${targets.riscv64-linux-gnu.packaged}/bitcoin-${version}-riscv64-linux-gnu.tar.gz"; }
+
+    { signed = true; file = "${targets.x86_64-apple-darwin.signed}/bitcoin-${version}-x86_64-apple-darwin.tar.gz"; }
+    { signed = true; file = "${targets.x86_64-apple-darwin.signed}/bitcoin-${version}-x86_64-apple-darwin.zip"; }
+    { file = "${targets.x86_64-apple-darwin.packaged}/bitcoin-${version}-x86_64-apple-darwin-codesigning.tar.gz"; }
+    { file = "${targets.x86_64-apple-darwin.packaged}/bitcoin-${version}-x86_64-apple-darwin-unsigned.tar.gz"; }
+    { file = "${targets.x86_64-apple-darwin.packaged}/bitcoin-${version}-x86_64-apple-darwin-unsigned.zip"; }
+
+    { file = "${targets.x86_64-linux-gnu.packaged}/bitcoin-${version}-x86_64-linux-gnu-debug.tar.gz"; }
+    { file = "${targets.x86_64-linux-gnu.packaged}/bitcoin-${version}-x86_64-linux-gnu.tar.gz"; }
+
+    { signed = true; file = "${targets.x86_64-w64-mingw32.signed}/bitcoin-${version}-win64-setup.exe"; }
+    { signed = true; file = "${targets.x86_64-w64-mingw32.signed}/bitcoin-${version}-win64.zip"; }
+    { file = "${targets.x86_64-w64-mingw32.packaged}/bitcoin-${version}-win64-codesigning.tar.gz"; }
+    { file = "${targets.x86_64-w64-mingw32.packaged}/bitcoin-${version}-win64-debug.zip"; }
+    { file = "${targets.x86_64-w64-mingw32.packaged}/bitcoin-${version}-win64-setup-unsigned.exe"; }
+    { file = "${targets.x86_64-w64-mingw32.packaged}/bitcoin-${version}-win64-unsigned.zip"; }
+  ];
+
+  mkSha256sums = pkgs.callPackage ./nix/lib/sha256sums.nix { };
+
+  noncodesignedSha256sums = mkSha256sums {
+    name = "noncodesigned.SHA256SUMS";
+    files = map (a: a.file) (builtins.filter (a: !(a.signed or false)) artifactTable);
+  };
+
+  sha256sums = if !signedFlow then null else mkSha256sums {
+    name = "all.SHA256SUMS";
+    files = map (a: a.file) artifactTable;
+  };
 in {
-  inherit (x86) depends dependsNoQt bitcoind bitcoindNoGui bitcoindGui packaged;
-  inherit (aarch64) dependsAarch64 dependsNoQtAarch64 bitcoindAarch64 packagedAarch64
-    bitcoindNoGuiAarch64 bitcoindGuiAarch64;
-  inherit (riscv64) dependsRiscv64 bitcoindRiscv64 packagedRiscv64;
-  inherit (armhf) dependsArmhf bitcoindArmhf packagedArmhf;
-  inherit (ppc64) dependsPpc64 bitcoindPpc64 packagedPpc64;
-  inherit (riscv64) riscv64Cross;
-  inherit (armhf) armhfCross;
-  inherit (ppc64) ppc64Cross;
-  inherit (aarch64) crossGlibc231;
-  inherit (x86) crossGlibc231X86 crossGuixGccX86;
-  inherit (darwin) clangDarwin lldDarwin llvmDarwin darwinSdk dependsNoQtDarwinX86 dependsNoQtDarwinArm64
-    dependsDarwinX86 dependsDarwinArm64 bitcoindDarwinX86 bitcoindDarwinArm64 signapple;
-  inherit (win64) mingwGuixGcc mingwGuixGccNoFp mingwBinutils pkgsCrossMingw dependsMingw dependsNoQtMingw
-    bitcoindMingwNoGui bitcoindMingwGui
-    mingwCrtStdenv mingwCrt
-    bitcoindMingw packagedMingw
-    nsisGcc14 nsis osslsigncode214;
-  inherit src sourceDistArchive noncodesignedSha256sums;
-} // pkgs.lib.optionalAttrs signedFlow {
-  inherit (darwin) signedDarwinX86 signedDarwinArm64;
-  inherit (win64) signedMingw;
-  inherit detachedSigs codesignaturesArchive sha256sums;
+  packages = {
+    default = if signedFlow then sha256sums else noncodesignedSha256sums;
+    noncodesigned-sha256sums = noncodesignedSha256sums;
+    source-archive = sourceDistArchive;
+
+    x86_64-linux-gnu = targets.x86_64-linux-gnu.packaged;
+    aarch64-linux-gnu = targets.aarch64-linux-gnu.packaged;
+    arm-linux-gnueabihf = targets.arm-linux-gnueabihf.packaged;
+    powerpc64-linux-gnu = targets.powerpc64-linux-gnu.packaged;
+    riscv64-linux-gnu = targets.riscv64-linux-gnu.packaged;
+    x86_64-apple-darwin = targets.x86_64-apple-darwin.packaged;
+    arm64-apple-darwin = targets.arm64-apple-darwin.packaged;
+    x86_64-w64-mingw32 = targets.x86_64-w64-mingw32.packaged;
+  } // lib.optionalAttrs signedFlow {
+    inherit sha256sums;
+    codesignatures = codesignaturesArchive;
+    x86_64-apple-darwin-signed = targets.x86_64-apple-darwin.signed;
+    arm64-apple-darwin-signed = targets.arm64-apple-darwin.signed;
+    x86_64-w64-mingw32-signed = targets.x86_64-w64-mingw32.signed;
+  };
+
+  legacyPackages = {
+    inherit targets src;
+  } // lib.optionalAttrs signedFlow {
+    inherit detachedSigs;
+  };
 }

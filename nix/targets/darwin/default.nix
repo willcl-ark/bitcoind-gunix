@@ -14,7 +14,7 @@ let
   lldDarwin = llvmPackages.lld;
   llvmDarwin = llvmPackages.llvm;
 
-  sdkPin = (import ../pins.nix).darwinSdk;
+  sdkPin = (import ../../pins.nix).darwinSdk;
   darwinSdk = pkgs.runCommand sdkPin.name { } ''
     mkdir $out
     tar -xf ${pkgs.fetchurl { inherit (sdkPin) url sha256; }} -C $out
@@ -23,15 +23,23 @@ let
   crossInputs = [ clangDarwin lldDarwin llvmDarwin ];
   signapple = pkgs.callPackage ./signapple.nix { };
 
+  toolchain = {
+    clang = clangDarwin;
+    lld = lldDarwin;
+    llvm = llvmDarwin;
+    sdk = darwinSdk;
+    inherit signapple;
+  };
+
   mkDarwinTarget = { host, arch }:
     let
-      dependsNoQt = pkgs.callPackage ../lib/depends.nix {
+      dependsNoQt = pkgs.callPackage ../../lib/depends.nix {
         inherit common version src darwinSdk crossInputs;
         inherit (pkgs) gcc14Stdenv;
         hostTriple = host;
         buildQt = false;
       };
-      depends = pkgs.callPackage ../lib/depends.nix {
+      depends = pkgs.callPackage ../../lib/depends.nix {
         inherit common version src darwinSdk crossInputs;
         inherit (pkgs) gcc14Stdenv;
         hostTriple = host;
@@ -48,23 +56,12 @@ let
         codesigningTarball = "${bitcoind.dist}/bitcoin-${version}-${host}-codesigning.tar.gz";
       };
     in {
-      inherit dependsNoQt depends bitcoind;
+      inherit dependsNoQt depends bitcoind toolchain;
       packaged = bitcoind.dist;
     } // pkgs.lib.optionalAttrs (detachedSigs != null) {
       inherit signed;
     };
-
-  x86 = mkDarwinTarget { host = "x86_64-apple-darwin"; arch = "x86_64"; };
-  arm64 = mkDarwinTarget { host = "arm64-apple-darwin"; arch = "arm64"; };
 in {
-  inherit clangDarwin lldDarwin llvmDarwin darwinSdk signapple;
-  dependsNoQtDarwinX86 = x86.dependsNoQt;
-  dependsDarwinX86 = x86.depends;
-  bitcoindDarwinX86 = x86.bitcoind;
-  dependsNoQtDarwinArm64 = arm64.dependsNoQt;
-  dependsDarwinArm64 = arm64.depends;
-  bitcoindDarwinArm64 = arm64.bitcoind;
-} // pkgs.lib.optionalAttrs (detachedSigs != null) {
-  signedDarwinX86 = x86.signed;
-  signedDarwinArm64 = arm64.signed;
+  "x86_64-apple-darwin" = mkDarwinTarget { host = "x86_64-apple-darwin"; arch = "x86_64"; };
+  "arm64-apple-darwin" = mkDarwinTarget { host = "arm64-apple-darwin"; arch = "arm64"; };
 }

@@ -37,7 +37,7 @@ let
     config.allowUnsupportedSystem = true;
   };
 
-  linuxHeaders61 = import ./linux-headers-61.nix { inherit pkgs pkgsCross; };
+  linuxHeaders61 = import ./linux-headers.nix { inherit pkgs pkgsCross; };
   crossBinutils = import ./cross-binutils.nix { inherit pkgs pkgsCross; };
 
   # Default-PIE bootstrap cross gcc14 for building glibc 2.31 without explicit
@@ -243,7 +243,13 @@ let
     pname = "bitcoin-${pnameSuffix}-packaged";
   };
 in {
-  inherit depends dependsNoQt bitcoindNoGui bitcoindGui packaged
-    crossGlibc231 crossGuixGcc crossGuixGccNoFp;
+  inherit depends dependsNoQt bitcoindNoGui bitcoindGui packaged;
   bitcoind = packaged.installed;
+  toolchain = {
+    glibc = crossGlibc231;
+    gcc = crossGuixGcc;
+    gccNoFp = crossGuixGccNoFp;
+    binutils = crossBinutils;
+    linuxHeaders = linuxHeaders61;
+  };
 }
