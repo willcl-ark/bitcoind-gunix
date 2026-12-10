@@ -1,78 +1,72 @@
 # bitcoind-gunix
 
-A Nix flake that reproduces the official Bitcoin Core GUIX release
-byte-for-byte: every binary, release archive, debug-symbols archive,
-codesigning tarball and signed artifact, for all 8 GUIX release
-targets. Everything is built the way GUIX builds it — through **cross
-toolchains for the vendor-less target triples** (gcc 14.3.0 / glibc 2.31 /
-binutils 2.46.0 for the Linux targets, clang/lld 19.1.7 for darwin, gcc
-14.3.0 + mingw-w64 13.0.0 for win64) — **cross-compiled from a single
-Linux host** (x86_64 or aarch64, no qemu).
+A Nix flake that reproduces the official Bitcoin Core Guix release artifacts
+byte-for-byte for all 8 Guix release targets, cross-compiled from a single
+Linux host (`x86_64-linux` or `aarch64-linux`, no QEMU).
 
-**Currently tracking v32.0 (final release).** All 28 published artifacts
-ARE gated: each derivation asserts its own sha256 against a checked-in
-guix.sigs attestation — `noncodesigned.SHA256SUMS` for the 21
-non-codesigned artifacts, `all.SHA256SUMS` for those plus the 6 signed
-darwin/win64 artifacts and the codesignatures archive — so a mismatch
-fails the build.
+Everything is built from upstream sources (`fetchurl`/`fetchgit`) using
+Guix-matching cross toolchains:
+- **Linux** (`x86_64`, `aarch64`, `armhf`, `powerpc64`, `riscv64`): GCC 14.3.0 / glibc 2.31 / binutils 2.46.0 / Linux headers 6.1.166
+- **macOS** (`x86_64`, `arm64`): bare Clang/LLD 19.1.7 + extracted Xcode SDK
+- **Windows** (`win64`): GCC 14.3.0 / mingw-w64 13.0.0 / binutils 2.46.0 + NSIS 3.11
 
-The build only requires upstream sources (`fetchurl`/`fetchgit`) — nothing
-is taken from a pre-existing GUIX build or binary.
-
-Project history: https://github.com/0xB10C/bitcoind-gunix/issues/1 ·
-multi-arch/darwin/win64/signing follow-ups:
-https://github.com/0xB10C/bitcoind-gunix/issues/6 (complete for v31.0)
+Currently tracking Bitcoin Core **v32.0** (see `nix/release.nix`).
 
 ## Build
 
-Requires Nix with flakes enabled. The flake exposes the same pipeline for
-**both `x86_64-linux` and `aarch64-linux` build hosts** ("cross
-everywhere"); package names refer to the *target*, not the build host. On
-an x86_64 machine `.#bitcoind` is a cross-to-self build and
-`.#bitcoindAarch64` a cross build; on an aarch64 machine it's exactly
-mirrored — every derivation gates the same upstream hashes either way.
-
-### Per-target builds
-
-> **note**: the current target is the v32.0 final release. All 28
-> artifacts are gated: the 21 non-codesigned ones against
-> `noncodesigned.SHA256SUMS` (aggregated by `.#noncodesignedSha256sums`,
-> the flake default), and the 6 signed darwin/win64 artifacts plus the
-> codesignatures archive against `all.SHA256SUMS` (aggregated by
-> `.#sha256sums`). The signed flows apply the bitcoin-detached-sigs
-> `v32.0` tag, which carries both `osx/` and `win/`.
+Requires Nix with flakes enabled. Package names refer to the **target**,
+regardless of whether the build host is `x86_64-linux` or `aarch64-linux`.
 
 ```sh
-# x86_64-linux-gnu (cross-to-self)
-nix build .#bitcoind .#tarball .#debugTarball
+# Build all release artifacts and print SHA256SUMS
+nix build --print-build-logs
+cat result
 
-# aarch64 / riscv64 / armhf / powerpc64 — same shape, suffixed
-nix build .#bitcoindAarch64 .#tarballAarch64 .#debugTarballAarch64
-nix build .#bitcoindRiscv64 .#tarballRiscv64 .#debugTarballRiscv64
-nix build .#bitcoindArmhf   .#tarballArmhf   .#debugTarballArmhf
-nix build .#bitcoindPpc64   .#tarballPpc64   .#debugTarballPpc64
+# Non-codesigned artifacts only (21 artifacts)
+nix build .#noncodesigned-sha256sums --print-build-logs
 
-# darwin x86_64 / arm64: unsigned tar+zip
-nix build .#bitcoindDarwinX86   .#tarballDarwinX86   .#zipDarwinX86
-nix build .#bitcoindDarwinArm64 .#tarballDarwinArm64 .#zipDarwinArm64
+# Individual target artifact directories
+nix build .#x86_64-linux-gnu
+nix build .#aarch64-linux-gnu
+nix build .#arm-linux-gnueabihf
+nix build .#powerpc64-linux-gnu
+nix build .#riscv64-linux-gnu
+nix build .#x86_64-apple-darwin
+nix build .#arm64-apple-darwin
+nix build .#x86_64-w64-mingw32
 
-# win64: unsigned+debug zip, NSIS setup.exe
-nix build .#bitcoindMingw .#unsignedZipMingw .#debugZipMingw
-nix build .#setupExeMingw
+# Signed artifacts (when detachedSigs is set in nix/release.nix)
+nix build .#x86_64-apple-darwin-signed
+nix build .#arm64-apple-darwin-signed
+nix build .#x86_64-w64-mingw32-signed
 
-# just a target's depends tree, e.g.:
-nix build .#depends            # x86_64-linux-gnu
-nix build .#dependsDarwinArm64
-nix build .#dependsMingw
+# Source & codesignatures archives
+nix build .#source-archive
+nix build .#codesignatures
+
+# Internals (depends trees, unpacked binaries, toolchains) via legacyPackages:
+nix build .#targets.x86_64-linux-gnu.depends
+nix build .#targets.x86_64-linux-gnu.bitcoind
+nix build .#targets.x86_64-w64-mingw32.toolchain.nsis
 ```
 
-The first build is long — it rebuilds every target's GUIX-exact toolchain
-and the full Qt6 depends tree. A binary cache makes repeat builds fast.
+Chroot-based builds (`x86_64-linux-gnu` and both macOS targets) use
+`unshare --user --mount`; on Ubuntu 24.04+ with AppArmor restrictions enabled,
+allow unprivileged user namespaces first:
 
-If a build fails and you want to inspect intermediate state, add
-`--keep-failed`. Gated artifacts print `OK:`/`FAIL:` lines with the
-hashes; an artifact whose filename is not in the checked-in
-SHA256SUMS builds ungated and prints `BUILT (no upstream gate)`.
+```sh
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+Each build prints the `sha256sum` of its produced artifacts so you can compare
+them directly against `bitcoin-core/guix.sigs`.
+
+## Layout
+
+- `nix/release.nix` — Bitcoin Core version, commit timestamp, source tarball, detached signatures, and `depends` tarballs (what changes per release/RC).
+- `nix/pins.nix` — Guix time-machine toolchain and tool pins.
+- `nix/targets/` — per-target configurations (`x86_64-linux-gnu.nix`, `aarch64-linux-gnu.nix`, `arm-linux-gnueabihf.nix`, `powerpc64-linux-gnu.nix`, `riscv64-linux-gnu.nix`, `darwin/`, `win64/`).
+- `nix/lib/` — shared cross-toolchain, `depends`, two-pass CMake release, packaging, and checksum builders.
 
 ## License
 
