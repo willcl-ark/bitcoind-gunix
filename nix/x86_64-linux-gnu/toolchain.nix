@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch }:
+{ pkgs, common, version, src, buildSystem, sourceDateEpoch }:
 
 let
   # --- x86_64 cross-to-self toolchain ---
@@ -28,7 +28,7 @@ let
   # so the deflate bytes come from binutils' bundled zlib — drop
   # nixpkgs' --with-system-zlib so ours come from the same bundled code
   # (identical tarball ⇒ identical compressed bytes).
-  crossBinutilsX86 = import ../lib/cross-binutils-246.nix { inherit pkgs; pkgsCross = pkgsCrossX86; };
+  crossBinutilsX86 = import ../lib/cross-binutils.nix { inherit pkgs; pkgsCross = pkgsCrossX86; };
 
   # Stock cross gcc14 wrapper, adjusted on two axes, used as
   # crossGlibc231X86's forced CC. glibc's statically-linked members carry
@@ -63,14 +63,9 @@ let
       "--with-ld=${crossBinutilsX86}/bin/x86_64-linux-gnu-ld"
     ];
   });
-  gcc14X86NoFp = (pkgsCrossX86.buildPackages.gcc14.override {
-    cc = gcc14X86NoFpCC;
-  }).overrideAttrs (old: {
-    postFixup = (old.postFixup or "") + ''
-      substituteInPlace $out/nix-support/cc-cflags-before \
-        --replace-fail "-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer" ""
-    '';
-  });
+  gcc14X86NoFp = common.stripWrapperFlags {
+    flags = [ "-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer" ];
+  } (pkgsCrossX86.buildPackages.gcc14.override { cc = gcc14X86NoFpCC; });
 
   # x86_64-linux-gnu cross glibc 2.31 — GUIX git source, GUIX configure
   # flags incl. the x86-only --enable-cet, frame-pointer omission,
@@ -157,7 +152,7 @@ let
     # reproducible-builds hook — it would be recorded in DW_AT_producer.
     preConfigure = (old.preConfigure or "") + ''
       export CC=${gcc14X86NoFp}/bin/x86_64-linux-gnu-gcc
-      export NIX_CFLAGS_COMPILE=$(echo "$NIX_CFLAGS_COMPILE" | sed 's/-frandom-seed=[^ ]*//')
+      ${common.stripRandomSeed}
     '';
     makeFlags = (old.makeFlags or [ ]) ++ [
       "CC=${gcc14X86NoFp}/bin/x86_64-linux-gnu-gcc"
@@ -167,21 +162,7 @@ let
       # binutils first on PATH for the same lookup (cross-base.scm).
       "OBJDUMP=${crossBinutilsX86}/bin/x86_64-linux-gnu-objdump"
     ];
-    hardeningDisable = [
-      "zerocallusedregs" "strictoverflow" "stackprotector"
-      "stackclashprotection" "fortify" "fortify3"
-      "strictflexarrays1" "libcxxhardeningfast"
-      # "pic": the wrapper's default -fPIC injection breaks glibc's
-      # pie-default detection (an explicit -fPIC supersedes the compiler's
-      # default-PIE mode, so configure's __PIE__ conftest sees plain PIC →
-      # "-fPIE is default: no" → glibc links its internal programs with
-      # the non-PIE crt1/crtbegin while the default-PIE driver links PIE →
-      # crtbegin R_X86_64_32 link failure). It would also be recorded in
-      # DW_AT_producer of every member where glibc passes no own pic/pie
-      # flag; upstream (wrapper-less GUIX) has no such flag. glibc passes
-      # its own -fPIC where it matters (.os/.oS objects).
-      "pic"
-    ];
+    hardeningDisable = common.guixHardeningDisable ++ [ "pic" ];
     postPatch = ''
       sed -i 's/ot \$/ot:\n\ttouch $@\n$/' manual/Makefile
       echo "LDFLAGS-nscd += -static-libgcc" >> nscd/Makefile
@@ -349,12 +330,9 @@ let
   # the producer string must match byte-for-byte for .dbg parity.
   # depends keeps the regular wrapper (its objects carry no debug info, so
   # producer strings don't matter there and its drv stays unchanged).
-  crossGuixGccX86NoFp = crossGuixGccX86.overrideAttrs (old: {
-    postFixup = (old.postFixup or "") + ''
-      substituteInPlace $out/nix-support/cc-cflags-before \
-        --replace-fail "-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer" ""
-    '';
-  });
+  crossGuixGccX86NoFp = common.stripWrapperFlags {
+    flags = [ "-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer" ];
+  } crossGuixGccX86;
   x86CrossInputsNoFp = [
     crossGuixGccX86NoFp
     crossGuixGccX86NoFp.bintools
@@ -376,21 +354,21 @@ let
   # rework folded both onto the shared file — see git history at
   # 4599977e9723 for the bespoke versions.
   dependsNoQt = pkgs.callPackage ../lib/depends.nix {
-    inherit version src;
+    inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "x86_64-linux-gnu";
     buildQt = false;
     crossInputs = x86CrossInputs;
   };
   depends = pkgs.callPackage ../lib/depends.nix {
-    inherit version src;
+    inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "x86_64-linux-gnu";
     buildQt = true;
     crossInputs = x86CrossInputs;
   };
   releaseArgs = {
-    inherit version src;
+    inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "x86_64-linux-gnu";
     # Route the depends rewrite through the gcc canon mechanism instead of

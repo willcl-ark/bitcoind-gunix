@@ -70,25 +70,27 @@ let
     leaveDotGit = true;
     hash = detachedSigsPin.hash;
   };
+  common = pkgs.callPackage ./nix/lib/common.nix { };
+
   codesignaturesArchive = if !signedFlow then null else
     import ./nix/lib/codesignatures.nix
-      { inherit (pkgs) runCommand gcc git zlib; }
+      { inherit (pkgs) runCommand git; inherit (common) gzip6; }
       {
         name = "bitcoin-${version}-codesignatures-${version}.tar.gz";
         src = detachedSigs;
       };
 
-  sourceDistArchive = pkgs.callPackage ./nix/lib/source-dist-archive.nix { } {
+  sourceDistArchive = pkgs.callPackage ./nix/lib/source-dist-archive.nix { inherit (common) gzip6; } {
     inherit version src;
   };
 
-  aarch64 = import ./nix/aarch64-linux-gnu/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
-  riscv64 = import ./nix/riscv64-linux-gnu/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
-  armhf   = import ./nix/arm-linux-gnueabihf/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
-  ppc64   = import ./nix/powerpc64-linux-gnu/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
-  x86     = import ./nix/x86_64-linux-gnu/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
-  darwin  = import ./nix/darwin/toolchain.nix { inherit pkgs version src sourceDateEpoch detachedSigs; };
-  win64   = import ./nix/win64/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch detachedSigs; };
+  aarch64 = import ./nix/aarch64-linux-gnu/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
+  riscv64 = import ./nix/riscv64-linux-gnu/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
+  armhf   = import ./nix/arm-linux-gnueabihf/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
+  ppc64   = import ./nix/powerpc64-linux-gnu/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
+  x86     = import ./nix/x86_64-linux-gnu/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
+  darwin  = import ./nix/darwin/toolchain.nix { inherit pkgs common version src sourceDateEpoch detachedSigs; };
+  win64   = import ./nix/win64/toolchain.nix { inherit pkgs common version src buildSystem sourceDateEpoch detachedSigs; };
 
   artifactTable = [
     # aarch64-linux-gnu

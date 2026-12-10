@@ -51,10 +51,9 @@
 # false = upstream's build_linux.sh pass (everything except the GUI);
 # true  = its build_linux_gui.sh pass (ONLY bitcoin-gui + bitcoin-qt).
 , guiOnly ? false
-# build_linux.sh adds -Wl,--fatal-warnings to HOST_LDFLAGS for every target
-# EXCEPT riscv64 (boostorg/test#345).
 , fatalLinkWarnings ? true
-, pname # e.g. "bitcoind-riscv64"
+, pname
+, common
 }:
 
 let
@@ -151,9 +150,7 @@ gcc14Stdenv.mkDerivation ({
     export CC=${hostTriple}-gcc
     export CXX=${hostTriple}-g++
 
-    # Drop the -frandom-seed=<out-hash> appended by nixpkgs'
-    # reproducible-builds hook — recorded in DW_AT_producer.
-    export NIX_CFLAGS_COMPILE=$(echo "$NIX_CFLAGS_COMPILE" | sed 's/-frandom-seed=[^ ]*//')
+    ${common.stripRandomSeed}
 
     mkdir -p depends
     # mpgen's baked capnp_PREFIX is .../depends/${hostTriple}.
@@ -203,13 +200,7 @@ gcc14Stdenv.mkDerivation ({
     NIX_DEBUG_CANON_PREFIX_MAP = lib.concatStringsSep ":" canonPairs;
   };
 
-  hardeningDisable = [
-    "zerocallusedregs" "strictoverflow" "stackprotector"
-    "stackclashprotection" "fortify" "fortify3"
-    # nixos-26.05 cc-wrapper defaults GUIX doesn't apply:
-    # strictflexarrays1 is codegen-affecting; libcxxhardeningfast is libc++-only.
-    "strictflexarrays1" "libcxxhardeningfast"
-  ];
+  hardeningDisable = common.guixHardeningDisable;
 
   # Split-debug, the extras and the archives all happen ONCE over the
   # merged install tree, by upstream's own libexec/package.sh — see
@@ -260,30 +251,26 @@ gcc14Stdenv.mkDerivation ({
   #     5 distinct producers x 25 bytes = exactly the +125 bytes of
   #     .debug_str that made all 10 binaries differ from GUIX (every other
   #     debug section, .debug_line_str included, was already identical).
+  # Compile at Guix's literal DISTSRC so gcc's parsed paths match upstream.
+  # NIX_ENFORCE_PURITY=0 prevents cc-wrapper from dropping -I paths under /distsrc-base;
+  # stripRandomSeed must run again after re-sourcing $stdenv/setup inside the chroot.
   postPatch = ''
     if [ -z "''${IN_DISTSRC_CHROOT:-}" ]; then
-      nr="$NIX_BUILD_TOP/nr"
-      # $stdenv/setup is a BASH script (shopt, arrays), and the sandbox's
-      # /bin/sh is busybox — running it there dies with "shopt: not found".
-      # Bake in bash's store path, reachable through the /nix/store bind;
-      # nix/darwin/release.nix likewise chroots into bash, not sh.
-      bash_bin="$(command -v bash)"
-      mkdir -p "$nr/nix/store" "$nr/proc" "$nr/dev" "$nr/bin" "$nr/usr" \
-        "$nr/etc" "$nr/tmp" "$nr$NIX_BUILD_TOP" "$nr${distsrc}"
-      cat > "$NIX_BUILD_TOP/enter-distsrc.sh" <<EOF
-    set -eu
-    mount --rbind /nix/store "$nr/nix/store"
-    mount --rbind /proc "$nr/proc"
-    mount --rbind /dev "$nr/dev"
-    mount --rbind /bin "$nr/bin"
-    if [ -d /usr ]; then mount --rbind /usr "$nr/usr"; fi
-    if [ -d /etc ]; then mount --rbind /etc "$nr/etc"; fi
-    mount --rbind /tmp "$nr/tmp"
-    mount --rbind "$NIX_BUILD_TOP" "$nr$NIX_BUILD_TOP"
-    mount --bind "$PWD" "$nr${distsrc}"
-    exec chroot "$nr" $bash_bin -ec 'export IN_DISTSRC_CHROOT=1; export NIX_ENFORCE_PURITY=0; . "\$stdenv/setup"; export NIX_CFLAGS_COMPILE=\$(echo "\$NIX_CFLAGS_COMPILE" | sed "s/-frandom-seed=[^ ]*//"); cd "${distsrc}"; phases="configurePhase buildPhase installPhase fixupPhase" genericBuild'
-    EOF
-      exec unshare --user --map-root-user --mount "$bash_bin" "$NIX_BUILD_TOP/enter-distsrc.sh"
+      cat > "$NIX_BUILD_TOP/inner-build.sh" <<'INNEREOF'
+    set -e
+    export IN_DISTSRC_CHROOT=1
+    export NIX_ENFORCE_PURITY=0
+    . "$stdenv/setup"
+    ${common.stripRandomSeed}
+    cd "${distsrc}"
+    phases="configurePhase buildPhase installPhase fixupPhase" genericBuild
+    INNEREOF
+      ${common.mkChrootScript {
+        inherit distsrc;
+        srcBindExpr = ''"$PWD"'';
+        innerScript = "$NIX_BUILD_TOP/inner-build.sh";
+      }}
+      exec unshare --user --map-root-user --mount "$bash_bin" "$NIX_BUILD_TOP/enter-chroot.sh"
     fi
   '';
 } // lib.optionalAttrs guiOnly {

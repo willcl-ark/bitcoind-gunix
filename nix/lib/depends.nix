@@ -21,9 +21,8 @@
 , darwinSdk ? null
 , runCommand
 , writeShellScript
-# darwin: the NATIVE (build-machine) compiler for depends' native_* packages
-# — see darwinBuildCC below.
 , llvmPackages_19
+, common
 }:
 
 let
@@ -419,36 +418,7 @@ gcc14Stdenv.mkDerivation ({
     LIBRARY_PATH = "${nativeLibraryPathDir}/lib";
   };
 
-  # Disable nixpkgs hardenings that GUIX's toolchain doesn't apply to
-  # depends compiles:
-  #
-  # - zerocallusedregs: -fzero-call-used-regs=used-gpr (register zeroing).
-  # - strictoverflow: -fno-strict-overflow.
-  # - stackprotector: -fstack-protector-strong with --param
-  #   ssp-buffer-size=4. Our gcc still defaults to strong via
-  #   --enable-default-ssp=yes.
-  # - stackclashprotection: -fstack-clash-protection. Bitcoin's CMake
-  #   adds this for `core_interface` targets only; depends archives in
-  #   GUIX don't get it (GUIX gcc doesn't enable it by default for the
-  #   depends build).
-  # - fortify / fortify3: -D_FORTIFY_SOURCE={2,3}. nixpkgs defaults to
-  #   adding -D_FORTIFY_SOURCE=3 to every depends compile, but GUIX's
-  #   HOST_CFLAGS for depends is just `-O2 -g` + prefix-maps — no
-  #   FORTIFY at all. The replacement of libc calls with their __*_chk
-  #   variants adds code size at every call site, contributing to our
-  #   .text bloat. (Bitcoin's own code separately enables FORTIFY=3
-  #   via its CMakeLists.txt, so depends-only disabling preserves
-  #   that for the main link.)
-  # - format: -Wformat -Wformat-security (warning only; safe to drop).
-  hardeningDisable = [
-    "zerocallusedregs" "strictoverflow" "stackprotector"
-    "stackclashprotection"
-    "fortify" "fortify3" "format"
-    # New nixos-26.05 cc-wrapper defaults GUIX doesn't apply (see lib/release-cross.nix).
-    # strictflexarrays1 = -fstrict-flex-arrays=1 (codegen-affecting; GUIX gcc
-    # defaults to =0). libcxxhardeningfast is libc++-only (no-op for us).
-    "strictflexarrays1" "libcxxhardeningfast"
-  ];
+  hardeningDisable = common.guixHardeningDisable ++ [ "format" ];
 
   doCheck = false;
   enableParallelBuilding = true;

@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch }:
+{ pkgs, common, version, src, buildSystem, sourceDateEpoch }:
 
   # --- generic linux-gnu cross target generator ---
   # The aarch64/riscv64 recipe parameterized over the target triple: cross
@@ -99,14 +99,9 @@
           "--with-ld=${crossBinutils'}/bin/${triple}-ld"
         ] ++ gccArchFlags;
       });
-      gcc14NoFp = (pkgsCross.buildPackages.gcc14.override {
-        cc = gcc14NoFpCC;
-      }).overrideAttrs (old: {
-        postFixup = (old.postFixup or "") + ''
-          substituteInPlace $out/nix-support/cc-cflags-before \
-            --replace-fail "-fno-omit-frame-pointer" ""
-        '';
-      });
+      gcc14NoFp = common.stripWrapperFlags {
+        flags = [ "-fno-omit-frame-pointer" ];
+      } (pkgsCross.buildPackages.gcc14.override { cc = gcc14NoFpCC; });
 
       # Cross glibc 2.31 — same override set as crossGlibc231 (aarch64).
       crossGlibc231' = (pkgsCross.glibc.override {
@@ -147,7 +142,7 @@
         dontStrip = true;
         preConfigure = (old.preConfigure or "") + ''
           export CC=${gcc14NoFp}/bin/${triple}-gcc
-          export NIX_CFLAGS_COMPILE=$(echo "$NIX_CFLAGS_COMPILE" | sed 's/-frandom-seed=[^ ]*//')
+          ${common.stripRandomSeed}
         '';
         makeFlags = (old.makeFlags or [ ]) ++ [
           "CC=${gcc14NoFp}/bin/${triple}-gcc"
@@ -159,12 +154,7 @@
           # binutils first on PATH for the same lookup (cross-base.scm).
           "OBJDUMP=${crossBinutils'}/bin/${triple}-objdump"
         ];
-        hardeningDisable = [
-          "zerocallusedregs" "strictoverflow" "stackprotector"
-          "stackclashprotection" "fortify" "fortify3"
-          "strictflexarrays1" "libcxxhardeningfast"
-          "pic"
-        ];
+        hardeningDisable = common.guixHardeningDisable ++ [ "pic" ];
         postPatch = ''
           sed -i 's/ot \$/ot:\n\ttouch $@\n$/' manual/Makefile
           echo "LDFLAGS-nscd += -static-libgcc" >> nscd/Makefile
@@ -201,7 +191,7 @@
         '';
       });
 
-      crossBinutils' = import ./cross-binutils-246.nix { inherit pkgs pkgsCross; };
+      crossBinutils' = import ./cross-binutils.nix { inherit pkgs pkgsCross; };
       crossBintools' = pkgsCross.stdenv.cc.bintools.override {
         bintools = crossBinutils';
         libc = crossGlibc231';
@@ -259,12 +249,9 @@
         crossGuixGcc'.bintools
       ];
 
-      crossGuixGccNoFp' = crossGuixGcc'.overrideAttrs (old: {
-        postFixup = (old.postFixup or "") + ''
-          substituteInPlace $out/nix-support/cc-cflags-before \
-            --replace-fail "-fno-omit-frame-pointer" ""
-        '';
-      });
+      crossGuixGccNoFp' = common.stripWrapperFlags {
+        flags = [ "-fno-omit-frame-pointer" ];
+      } crossGuixGcc';
       crossInputsNoFp' = [
         crossGuixGccNoFp'
         crossGuixGccNoFp'.bintools
@@ -274,21 +261,21 @@
       # builds depends with NO_QT=1 under BASE_CACHE .../GUIX/BUILD,
       # build_linux_gui.sh builds the full tree under .../GUIX/GUI.
       dependsNoQt' = pkgs.callPackage ./depends.nix {
-        inherit version src;
+        inherit common version src;
         inherit (pkgs) gcc14Stdenv;
         hostTriple = triple;
         buildQt = false;
         crossInputs = crossInputs';
       };
       depends' = pkgs.callPackage ./depends.nix {
-        inherit version src;
+        inherit common version src;
         inherit (pkgs) gcc14Stdenv;
         hostTriple = triple;
         buildQt = true;
         crossInputs = crossInputs';
       };
       releaseArgs = {
-        inherit version src;
+        inherit common version src;
         inherit (pkgs) gcc14Stdenv;
         inherit extraCXXFLAGS debugCanonMap canonDepends fatalLinkWarnings;
         hostTriple = triple;

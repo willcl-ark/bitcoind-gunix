@@ -21,6 +21,7 @@
 , hostTriple      # "x86_64-w64-mingw32"
 , targetArch ? "amd64"
 , nsisTargetType ? "TARGET_AMD64"
+, common
 }:
 
 let
@@ -58,11 +59,7 @@ stdenv.mkDerivation {
   # GUIX's vanilla cross-gcc applies none of nixpkgs' cc-wrapper hardenings;
   # the NoFp wrapper (nsisCC) already drops the frame-pointer injection, and
   # these drop the rest so the stub codegen matches GUIX's bare gcc-14 -O2.
-  hardeningDisable = [
-    "zerocallusedregs" "strictoverflow" "stackprotector"
-    "stackclashprotection" "fortify" "fortify3" "format"
-    "strictflexarrays1" "libcxxhardeningfast" "pic" "relro" "bindnow"
-  ];
+  hardeningDisable = common.guixHardeningDisable ++ [ "format" "pic" "relro" "bindnow" ];
 
   # GUIX substitutes the (mis-detected) default target type in build.cpp.
   postPatch = ''

@@ -1,4 +1,4 @@
-{ pkgs, version, src, sourceDateEpoch, detachedSigs }:
+{ pkgs, common, version, src, sourceDateEpoch, detachedSigs }:
 
   #
   # ───────────────────── macOS (darwin) toolchain ──────────────────────
@@ -71,41 +71,36 @@ let
   # build_macos.sh builds depends with NO_QT=1 under BASE_CACHE
   # .../GUIX/BUILD, build_macos_gui.sh the full tree under .../GUIX/GUI.
   dependsNoQtDarwinX86 = pkgs.callPackage ../lib/depends.nix {
-    inherit version src darwinSdk;
+    inherit common version src darwinSdk;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "x86_64-apple-darwin";
     buildQt = false;
     crossInputs = darwinCrossInputs;
   };
   dependsNoQtDarwinArm64 = pkgs.callPackage ../lib/depends.nix {
-    inherit version src darwinSdk;
+    inherit common version src darwinSdk;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "arm64-apple-darwin";
     buildQt = false;
     crossInputs = darwinCrossInputs;
   };
   dependsDarwinX86 = pkgs.callPackage ../lib/depends.nix {
-    inherit version src darwinSdk;
+    inherit common version src darwinSdk;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "x86_64-apple-darwin";
     buildQt = true;
     crossInputs = darwinCrossInputs;
   };
   dependsDarwinArm64 = pkgs.callPackage ../lib/depends.nix {
-    inherit version src darwinSdk;
+    inherit common version src darwinSdk;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "arm64-apple-darwin";
     buildQt = true;
     crossInputs = darwinCrossInputs;
   };
 
-  # The 10 Mach-O binaries of each darwin release plus that host's three
-  # published artifacts, built in upstream's two passes and packaged by its
-  # own package.sh, all inside one chroot (see release.nix). No per-binary
-  # gate: upstream publishes no per-binary hashes; the release prints them.
-  # gate; the release build prints the hashes instead.
   bitcoindDarwinX86 = pkgs.callPackage ./release.nix {
-    inherit version src sourceDateEpoch;
+    inherit common version src sourceDateEpoch;
     inherit (pkgs) gcc14Stdenv;
     depends = dependsDarwinX86;
     dependsNoQt = dependsNoQtDarwinX86;
@@ -114,7 +109,7 @@ let
     pname = "bitcoind-darwin-x86_64";
   };
   bitcoindDarwinArm64 = pkgs.callPackage ./release.nix {
-    inherit version src sourceDateEpoch;
+    inherit common version src sourceDateEpoch;
     inherit (pkgs) gcc14Stdenv;
     depends = dependsDarwinArm64;
     dependsNoQt = dependsNoQtDarwinArm64;

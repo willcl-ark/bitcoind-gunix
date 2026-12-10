@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch, detachedSigs }:
+{ pkgs, common, version, src, buildSystem, sourceDateEpoch, detachedSigs }:
 
 let
   # === win64 (x86_64-w64-mingw32) cross-compile ============================
@@ -40,7 +40,9 @@ let
   # base.scm's two patches + cross-base.scm's mingw pair (windres,
   # deterministic) and --enable-compressed-debug-sections=no. The same
   # toolchain also builds the NSIS stubs (make-nsis's xbinutils).
-  mingwCrtBinutils = mingwBootSet.stdenv.cc.bintools.bintools.overrideAttrs (old: {
+  mingwCrtBinutils = import ../lib/cross-binutils.nix {
+    inherit pkgs;
+    pkgsCross = mingwBootSet;
     version = "2.44";
     src = pkgs.fetchurl {
       url = "mirror://gnu/binutils/binutils-2.44.tar.bz2";
@@ -52,14 +54,8 @@ let
       ../patches/binutils-cross-windres.patch
       ../patches/binutils-mingw-w64-deterministic.patch
     ];
-    # plain tarball has no gold/ (see lib/cross-binutils-246.nix)
-    preConfigure = builtins.replaceStrings [ " gold/Makefile.in" ] [ "" ] (old.preConfigure or "");
-    passthru = (old.passthru or { }) // { hasGold = false; };
-    configureFlags =
-      (builtins.filter (f: f != "--with-system-zlib" && f != "--enable-gold")
-        (old.configureFlags or [ ]))
-      ++ [ "--enable-compressed-debug-sections=no" ];
-  });
+    compressedDebugSections = "no";
+  };
   # GUIX builds the CRT/winpthreads with base-gcc 14.3.0; gcc 15 diverges from
   # 14 on the CRT (verified: crtexe.c __tmainCRTStartup is 16 B bigger under
   # gcc15 — dllimport `mov`/IAT becomes `lea`/auto-import), so we need a gcc 14
@@ -104,18 +100,10 @@ let
   # flag recorded in DW_AT_producer) with byte-identical codegen (x86_64 -O2
   # omits FP by default). Doing it via the wrapper (not NIX_CFLAGS) leaves the
   # producer clean, like bitcoind's mingwGuixGccNoFp.
-  stripMingwFpFlags = wrappedCc: wrappedCc.overrideAttrs (o: {
-    # The flags live in cc-cflags-before on 26.05; guard the file and replace
-    # quietly in case a wrapper does not inject them (then -O2 already omits
-    # the FP).
-    postFixup = (o.postFixup or "") + ''
-      if [ -f $out/nix-support/cc-cflags-before ]; then
-        substituteInPlace $out/nix-support/cc-cflags-before \
-          --replace-quiet "-fno-omit-frame-pointer" "" \
-          --replace-quiet "-mno-omit-leaf-frame-pointer" ""
-      fi
-    '';
-  });
+  stripMingwFpFlags = common.stripWrapperFlags {
+    flags = [ "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" ];
+    quiet = true;
+  };
   mingwCrtStdenv =
     let
       crtBintools = mingwBootSet.stdenvNoLibc.cc.bintools.override {
@@ -196,9 +184,7 @@ let
           # Drop the -frandom-seed=<out-hash> nixpkgs' reproducible-builds hook
           # appends — it lands in DW_AT_producer (upstream has none). Codegen is
           # unchanged (the stripped CRT already byte-matches with it present).
-          mingwCrtSeedStrip = ''
-            export NIX_CFLAGS_COMPILE=$(echo "$NIX_CFLAGS_COMPILE" | sed 's/-frandom-seed=[^ ]*//')
-          '';
+          mingwCrtSeedStrip = common.stripRandomSeed;
           # The CRT/winpthreads .debug_line directory tables must record the
           # headers from the IN-SOURCE split tree (mingw-w64-headers/{include,
           # crt,defaults/include,direct-x/include}), NOT nixpkgs' MERGED
@@ -220,11 +206,7 @@ let
               + " -isystem ${base}/defaults/include"
               + " -isystem ${base}/direct-x/include";
           mingw_w64 = (wprev.mingw_w64.override { stdenv = mingwCrtStdenv; }).overrideAttrs (o: {
-            hardeningDisable = (o.hardeningDisable or [ ]) ++ [
-              "zerocallusedregs" "strictoverflow" "stackprotector"
-              "stackclashprotection" "fortify" "fortify3"
-              "strictflexarrays1" "libcxxhardeningfast" "format"
-            ];
+            hardeningDisable = (o.hardeningDisable or [ ]) ++ common.guixHardeningDisable ++ [ "format" ];
             dontStrip = true;
             separateDebugInfo = false;
             # ac_cv_prog_cc_c23=no: nixpkgs runs autoreconfHook, and autoconf
@@ -241,11 +223,7 @@ let
             };
           });
           pthreads = (wprev.pthreads.override { stdenv = mingwPthreadsStdenv; }).overrideAttrs (o: {
-            hardeningDisable = (o.hardeningDisable or [ ]) ++ [
-              "zerocallusedregs" "strictoverflow" "stackprotector"
-              "stackclashprotection" "fortify" "fortify3"
-              "strictflexarrays1" "libcxxhardeningfast" "format"
-            ];
+            hardeningDisable = (o.hardeningDisable or [ ]) ++ common.guixHardeningDisable ++ [ "format" ];
             dontStrip = true;
             separateDebugInfo = false;
             configureFlags = (o.configureFlags or [ ]) ++ [ "ac_cv_prog_cc_c23=no" ];
@@ -292,31 +270,12 @@ let
   # v32.x branch-off: GUIX's (binutils-mingw-patches (base-binutils target))
   # — a FRESH 2.46.0 origin (no guix patches) + only the unaligned patch,
   # keeping cross-binutils' mingw --enable-compressed-debug-sections=no.
-  mingwBinutils = pkgsCrossMingw.stdenv.cc.bintools.bintools.overrideAttrs (old: {
-    version = "2.46.0";
-    src = pkgs.fetchurl {
-      url = "mirror://gnu/binutils/binutils-2.46.0.tar.bz2";
-      hash = "sha256-DzFSYyoqnOBm8glj6btAr3z4W5tsQJ7Ykv0GduhOzRI=";
-    };
+  mingwBinutils = import ../lib/cross-binutils.nix {
+    inherit pkgs;
+    pkgsCross = pkgsCrossMingw;
     patches = [ ../patches/binutils-unaligned-default.patch ];
-    # plain tarball has no gold/ (see lib/cross-binutils-246.nix)
-    preConfigure = builtins.replaceStrings [ " gold/Makefile.in" ] [ "" ] (old.preConfigure or "");
-    passthru = (old.passthru or { }) // { hasGold = false; };
-    # NO --enable-compressed-debug-sections: GUIX's mingw binutils does NOT
-    # default-compress (its .obj carry plain .debug_*, verified in the local
-    # guix-build). With compression ON gas emits PE .zdebug_frame$<mangled> for
-    # C++ COMDAT FDEs while the COMDAT group symbol stays .debug_frame$<mangled>
-    # — ld warns "COMDAT symbol does not match section name" and, during
-    # cross-TU COMDAT dedup, drops the IMAGE_COMDAT_SELECT_ANY (comdat 2)
-    # selection on the kept section symbol → our .dbg COFF symtab had comdat 0
-    # where upstream has 2 (the last ~268 .dbg bytes). Uncompressed = names
-    # match = selection preserved. (Linux targets DO compress — their .dbg are
-    # SHF_COMPRESSED; PE .dbg are not, so this flag was wrong for mingw.)
-    configureFlags =
-      (builtins.filter (f: f != "--with-system-zlib" && f != "--enable-gold")
-        (old.configureFlags or [ ]))
-      ++ [ "--enable-compressed-debug-sections=no" ];
-  });
+    compressedDebugSections = "no";
+  };
   mingwBintools = pkgsCrossMingw.stdenv.cc.bintools.override {
     bintools = mingwBinutils;
     libc = mingwLibc;
@@ -427,13 +386,9 @@ let
   # linux targets do, where the wrapper injects only that) left
   # -mno-omit-leaf-frame-pointer behind — the single DW_AT_producer delta vs
   # upstream, and it kept frame pointers, growing .text/.xdata.
-  mingwGuixGccNoFp = mingwGuixGcc.overrideAttrs (old: {
-    postFixup = (old.postFixup or "") + ''
-      substituteInPlace $out/nix-support/cc-cflags-before \
-        --replace-fail "-fno-omit-frame-pointer" "" \
-        --replace-fail "-mno-omit-leaf-frame-pointer" ""
-    '';
-  });
+  mingwGuixGccNoFp = common.stripWrapperFlags {
+    flags = [ "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" ];
+  } mingwGuixGcc;
   mingwCrossInputsNoFp = [ mingwGuixGccNoFp mingwGuixGccNoFp.bintools ];
   # The mingw-w64 CRT (msvcrt headers/libs) store path — leaks into
   # bitcoind's debug info via the system include path; mapped to /usr.
@@ -445,25 +400,22 @@ let
   # build passes: build_win.sh builds depends with NO_QT=1 under BASE_CACHE
   # .../GUIX/BUILD, build_win_gui.sh the full tree under .../GUIX/GUI.
   dependsNoQtMingw = pkgs.callPackage ../lib/depends.nix {
-    inherit version src;
+    inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = mingwTriple;
     buildQt = false;
     crossInputs = mingwCrossInputs;
   };
   dependsMingw = pkgs.callPackage ../lib/depends.nix {
-    inherit version src;
+    inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = mingwTriple;
     buildQt = true;
     crossInputs = mingwCrossInputs;
   };
 
-  # Per-binary reference hashes are not published (upstream's SHA256SUMS
-  # covers only the assembled archives); package.sh's wrapper prints every
-  # binary/.dbg hash for the log instead.
   mingwReleaseArgs = {
-    inherit version src;
+    inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     crossInputs = mingwCrossInputsNoFp;
     guixGcc = mingwGuixGcc.cc;
@@ -536,6 +488,7 @@ let
   });
 
   nsis = pkgs.callPackage ./nsis-toolchain.nix {
+    inherit common;
     nsisCC = nsisGcc14;
     mingwInclude = "${mingwCrt.dev}/include";
     mingwLib = "${mingwCrt}/lib";

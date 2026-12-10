@@ -1,7 +1,7 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch }:
+{ pkgs, common, version, src, buildSystem, sourceDateEpoch }:
 
 let
-  mkLinuxCrossTarget = import ../lib/linux-cross-target.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
+  mkLinuxCrossTarget = import ../lib/linux-cross-target.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
 
   # --- riscv64 cross-compile ---
   # The riscv64-linux-gnu release. riscv64-specific notes, all verified

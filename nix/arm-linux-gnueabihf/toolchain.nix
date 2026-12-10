@@ -1,7 +1,7 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch }:
+{ pkgs, common, version, src, buildSystem, sourceDateEpoch }:
 
 let
-  mkLinuxCrossTarget = import ../lib/linux-cross-target.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
+  mkLinuxCrossTarget = import ../lib/linux-cross-target.nix { inherit pkgs common version src buildSystem sourceDateEpoch; };
 
   # --- armhf (arm-linux-gnueabihf) cross-compile ---
   # The arm-linux-gnueabihf release. armhf-specific notes (verified

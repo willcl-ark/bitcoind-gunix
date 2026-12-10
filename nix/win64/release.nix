@@ -22,6 +22,7 @@
 # bitcoin-gui on WIN32, ENABLE_IPC is off there).
 , guiOnly ? false
 , pname
+, common
 }:
 
 let
@@ -104,9 +105,7 @@ gcc14Stdenv.mkDerivation ({
     export CC=${hostTriple}-gcc
     export CXX=${hostTriple}-g++
 
-    # Drop nixpkgs' reproducible-builds -frandom-seed=<out-hash> (recorded in
-    # DW_AT_producer).
-    export NIX_CFLAGS_COMPILE=$(echo "$NIX_CFLAGS_COMPILE" | sed 's/-frandom-seed=[^ ]*//')
+    ${common.stripRandomSeed}
 
     mkdir -p depends
     # mpgen's baked capnp_PREFIX is .../depends/${hostTriple}.
@@ -129,11 +128,7 @@ gcc14Stdenv.mkDerivation ({
     NIX_NO_SELF_RPATH = "1";
   };
 
-  hardeningDisable = [
-    "zerocallusedregs" "strictoverflow" "stackprotector"
-    "stackclashprotection" "fortify" "fortify3"
-    "strictflexarrays1" "libcxxhardeningfast"
-  ];
+  hardeningDisable = common.guixHardeningDisable;
   # split-debug and the archives happen ONCE over the merged install tree,
   # by upstream's own libexec/package.sh — see nix/lib/package.nix.
   dontStrip = true;

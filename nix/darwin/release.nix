@@ -60,6 +60,7 @@
 , hostTriple # "x86_64-apple-darwin" | "arm64-apple-darwin"
 , sourceDateEpoch
 , pname
+, common
 }:
 
 let
@@ -227,28 +228,16 @@ gcc14Stdenv.mkDerivation {
     cp -a "\$OUTDIR/." \$dist/
     INNEREOF
 
-    # Assemble the new root and enter it. /nix/store (rw — $out/$dist
-    # live there), the build top, /proc, /dev and the sandbox's /bin
-    # and /usr (sh, env) are bind-mounted; the unpacked source tree is
-    # bound at GUIX's DISTSRC and the depends store path symlinked at
-    # GUIX's BASEPREFIX/<host>.
-    cat > "$NIX_BUILD_TOP/enter-chroot.sh" <<CHROOTEOF
-    set -euo pipefail
-    nr="$NIX_BUILD_TOP/nr"
-    mkdir -p "\$nr/nix/store" "\$nr/proc" "\$nr/dev" "\$nr/bin" "\$nr/usr" \
-      "\$nr$NIX_BUILD_TOP" "\$nr${distsrc}" "\$nr/bitcoin/depends" "\$nr/tmp" "\$nr/etc"
-    mount --rbind /nix/store "\$nr/nix/store"
-    mount --rbind /proc "\$nr/proc"
-    mount --rbind /dev "\$nr/dev"
-    mount --rbind /bin "\$nr/bin"
-    if [ -d /usr ]; then mount --rbind /usr "\$nr/usr"; fi
-    mount --rbind "$NIX_BUILD_TOP" "\$nr$NIX_BUILD_TOP"
-    mount --bind "$NIX_BUILD_TOP/bitcoin-${version}" "\$nr${distsrc}"
-    ln -sfn ${depends} "\$nr/bitcoin/depends/${hostTriple}"
-    exec chroot "\$nr" bash "$NIX_BUILD_TOP/inner-build.sh"
-    CHROOTEOF
-
-    unshare --user --map-root-user --mount bash "$NIX_BUILD_TOP/enter-chroot.sh"
+    ${common.mkChrootScript {
+      inherit distsrc;
+      srcBindExpr = ''"$NIX_BUILD_TOP/bitcoin-${version}"'';
+      extraSetup = ''
+        mkdir -p "$nr/bitcoin/depends"
+        ln -sfn ${depends} "$nr/bitcoin/depends/${hostTriple}"
+      '';
+      innerScript = "$NIX_BUILD_TOP/inner-build.sh";
+    }}
+    unshare --user --map-root-user --mount "$bash_bin" "$NIX_BUILD_TOP/enter-chroot.sh"
 
     runHook postBuild
   '';

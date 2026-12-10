@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch }:
+{ pkgs, common, version, src, buildSystem, sourceDateEpoch }:
 
 let
   # --- aarch64 cross-compile ---
@@ -234,15 +234,9 @@ let
       sed -i '/echo 1>&2.*--with-headers is only supported when cross compiling/{n;/^[[:space:]]*exit 1$/d}' configure configure.ac
     '';
   });
-  gcc14Aarch64NoFp = (pkgsCrossAarch64.buildPackages.gcc14.override {
-    cc = gcc14Aarch64NoFpCC;
-  }).overrideAttrs (old: {
-    postFixup = (old.postFixup or "") + ''
-      substituteInPlace $out/nix-support/cc-cflags-before \
-        --replace-fail "-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer" "" \
-        --replace-fail "-march=armv8-a" ""
-    '';
-  });
+  gcc14Aarch64NoFp = common.stripWrapperFlags {
+    flags = [ "-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer" "-march=armv8-a" ];
+  } (pkgsCrossAarch64.buildPackages.gcc14.override { cc = gcc14Aarch64NoFpCC; });
 
   # aarch64 cross glibc 2.31 — GUIX git source, no patches, GUIX configure
   # flags, frame-pointer handling, postPatch/postInstall fixes for 2.31
@@ -324,7 +318,7 @@ let
     # hook — it would be recorded in DW_AT_producer.
     preConfigure = (old.preConfigure or "") + ''
       export CC=${gcc14Aarch64NoFp}/bin/aarch64-linux-gnu-gcc
-      export NIX_CFLAGS_COMPILE=$(echo "$NIX_CFLAGS_COMPILE" | sed 's/-frandom-seed=[^ ]*//')
+      ${common.stripRandomSeed}
     '';
     makeFlags = (old.makeFlags or [ ]) ++ [
       "CC=${gcc14Aarch64NoFp}/bin/aarch64-linux-gnu-gcc"
@@ -336,18 +330,7 @@ let
     # appends register-zeroing before `ret` in glibc's nonshared members
     # (__libc_csu_init/fini), which upstream lacks — our csu objects were
     # coming out ~28/8 bytes larger without this.
-    hardeningDisable = [
-      "zerocallusedregs" "strictoverflow" "stackprotector"
-      "stackclashprotection" "fortify" "fortify3"
-      # New nixos-26.05 cross cc-wrapper defaults GUIX doesn't apply (see
-      # lib/release-cross.nix). strictflexarrays1 is codegen-affecting;
-      # libcxxhardeningfast is libc++-only (no-op for us).
-      "strictflexarrays1" "libcxxhardeningfast"
-      # "pic": see crossGlibc231X86 — the wrapper's default -fPIC injection
-      # breaks glibc's pie-default detection and would be recorded in
-      # DW_AT_producer where glibc passes no own pic/pie flag.
-      "pic"
-    ];
+    hardeningDisable = common.guixHardeningDisable ++ [ "pic" ];
     postPatch = ''
       sed -i 's/ot \$/ot:\n\ttouch $@\n$/' manual/Makefile
       echo "LDFLAGS-nscd += -static-libgcc" >> nscd/Makefile
@@ -385,7 +368,7 @@ let
   # `stdenv.cc.bintools.bintools`, NOT `binutils-unwrapped` (which is the
   # aarch64-native binutils and can't run on the build machine). Same
   # override as crossBinutilsX86.
-  crossBinutils = import ../lib/cross-binutils-246.nix { inherit pkgs; pkgsCross = pkgsCrossAarch64; };
+  crossBinutils = import ../lib/cross-binutils.nix { inherit pkgs; pkgsCross = pkgsCrossAarch64; };
   crossBintools = pkgsCrossAarch64.stdenv.cc.bintools.override {
     bintools = crossBinutils;
     libc = crossGlibc231;
@@ -515,13 +498,9 @@ let
   # (also strips the wrapper's -march=armv8-a injection — recorded in
   # every CU's DW_AT_producer; upstream compiles with no -march, and
   # armv8-a is the compiler default anyway).
-  crossGuixGccNoFp = crossGuixGcc.overrideAttrs (old: {
-    postFixup = (old.postFixup or "") + ''
-      substituteInPlace $out/nix-support/cc-cflags-before \
-        --replace-fail "-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer" "" \
-        --replace-fail "-march=armv8-a" ""
-    '';
-  });
+  crossGuixGccNoFp = common.stripWrapperFlags {
+    flags = [ "-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer" "-march=armv8-a" ];
+  } crossGuixGcc;
   aarch64CrossInputsNoFp = [
     crossGuixGccNoFp
     crossGuixGccNoFp.bintools
@@ -542,21 +521,21 @@ let
   # the generic release-cross.nix with the aarch64 triple, so it folded
   # onto the shared file (git history at 4599977e9723 has it).
   dependsNoQtAarch64 = pkgs.callPackage ../lib/depends.nix {
-    inherit version src;
+    inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "aarch64-linux-gnu";
     buildQt = false;
     crossInputs = aarch64CrossInputs;
   };
   dependsAarch64 = pkgs.callPackage ../lib/depends.nix {
-    inherit version src;
+    inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "aarch64-linux-gnu";
     buildQt = true;
     crossInputs = aarch64CrossInputs;
   };
   releaseArgsAarch64 = {
-    inherit version src;
+    inherit common version src;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = "aarch64-linux-gnu";
     crossInputs = aarch64CrossInputsNoFp;
