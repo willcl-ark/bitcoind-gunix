@@ -1,4 +1,4 @@
-{ pkgs, version, src, buildSystem, sourceDateEpoch, detachedSigs }:
+{ pkgs, version, src, sourceDateEpoch, detachedSigs }:
 
   #
   # ───────────────────── macOS (darwin) toolchain ──────────────────────
@@ -28,11 +28,7 @@
   # (GUIX builds tblgen in-tree from the same source).
 
 let
-  # v32.x branch-off: the guix pin (c5eee3336cc1) moved llvm-19 to 19.1.7
-  # (clang/lld/libcxx; the build tree's CMakeCache records clang 19.1.7),
-  # which is exactly nixpkgs-26.05's llvmPackages_19 — so the 19.1.4
-  # overlay pin described above is gone. Attr names kept for compatibility.
-  llvmPackages1914 = pkgs.llvmPackages_19;
+  llvmPackages = pkgs.llvmPackages_19;
   # nixpkgs moves clang's builtin headers (stdarg.h etc.) into the
   # separate `lib` output and normally reglues them via the cc-wrapper's
   # -resource-dir — which we don't use. clang locates its resource dir
@@ -41,12 +37,12 @@ let
   # complete lib/clang/19 in one GUIX-shaped store path.
   clangDarwin = pkgs.runCommand "clang-guix-19.1.7" {} ''
     mkdir -p $out/lib/clang/19
-    cp -a ${llvmPackages1914.clang-unwrapped}/bin $out/bin
-    cp -a ${llvmPackages1914.clang-unwrapped.lib}/lib/clang/19/include \
+    cp -a ${llvmPackages.clang-unwrapped}/bin $out/bin
+    cp -a ${llvmPackages.clang-unwrapped.lib}/lib/clang/19/include \
       $out/lib/clang/19/include
   '';
-  lldDarwin = llvmPackages1914.lld;
-  llvmDarwin = llvmPackages1914.llvm;
+  lldDarwin = llvmPackages.lld;
+  llvmDarwin = llvmPackages.llvm;
 
   # The extracted macOS SDK (headers + frameworks + libc++ headers,
   # produced by contrib/macdeploy/gen-sdk.py from the Xcode 26.1.1 xip).
@@ -141,7 +137,7 @@ let
     codesigningTarball = "${bitcoindDarwinArm64.dist}/bitcoin-${version}-arm64-apple-darwin-codesigning.tar.gz";
   };
 in {
-  inherit llvmPackages1914 clangDarwin lldDarwin llvmDarwin darwinSdk
+  inherit clangDarwin lldDarwin llvmDarwin darwinSdk
     dependsDarwinX86 dependsDarwinArm64 dependsNoQtDarwinX86 dependsNoQtDarwinArm64
     bitcoindDarwinX86 bitcoindDarwinArm64 signapple;
 } // pkgs.lib.optionalAttrs (detachedSigs != null) {

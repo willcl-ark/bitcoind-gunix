@@ -60,36 +60,22 @@ let
   # file, leaving the 21 non-codesigned artifacts gated. rc1 and the first
   # day of v32.0 were both in that state.
   detachedSigsPin = {
-    rev     = "f542f52a2ad38173ae554f81b0781a05f5a8e120";  # v32.0
-    hash    = "sha256-OkDshyj+MFrzG+IiWrtdjWyPFc9oQOwBqOa2MPgXi8g=";
-    gitHash = "sha256-cZyc2Lauvvqkd9a8vNMgR81XPqfrj6B0U4QDUYzfTN0=";
+    rev  = "f542f52a2ad38173ae554f81b0781a05f5a8e120"; # v32.0
+    hash = "sha256-cZyc2Lauvvqkd9a8vNMgR81XPqfrj6B0U4QDUYzfTN0=";
   };
   signedFlow = detachedSigsPin != null;
-  detachedSigs = if !signedFlow then null else pkgs.fetchFromGitHub {
-    owner = "bitcoin-core";
-    repo = "bitcoin-detached-sigs";
-    inherit (detachedSigsPin) rev hash;
-  };
-
-  # bitcoin-${version}-codesignatures-${version}.tar.gz: codesign.sh's
-  # `git archive HEAD` of the bitcoin-detached-sigs repo at the v${version}
-  # tag — GENERATED from the same repo detachedSigs is fetched from, with
-  # .git metadata this time so `git archive` has a tree to work from. See
-  # nix/lib/codesignatures.nix for the byte-exact git-archive + gzip.
-  # (codesign.sh names it after git_head_version of the SIGS repo, i.e. the
-  # tag minus "v" — hence the version twice.)
-  detachedSigsGit = pkgs.fetchgit {
+  detachedSigs = if !signedFlow then null else pkgs.fetchgit {
     url = "https://github.com/bitcoin-core/bitcoin-detached-sigs";
     rev = detachedSigsPin.rev;
     leaveDotGit = true;
-    hash = detachedSigsPin.gitHash;
+    hash = detachedSigsPin.hash;
   };
   codesignaturesArchive = if !signedFlow then null else
     import ./nix/lib/codesignatures.nix
       { inherit (pkgs) runCommand gcc git zlib; }
       {
         name = "bitcoin-${version}-codesignatures-${version}.tar.gz";
-        src = detachedSigsGit;
+        src = detachedSigs;
       };
 
   sourceDistArchive = pkgs.callPackage ./nix/lib/source-dist-archive.nix { } {
@@ -101,7 +87,7 @@ let
   armhf   = import ./nix/arm-linux-gnueabihf/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
   ppc64   = import ./nix/powerpc64-linux-gnu/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
   x86     = import ./nix/x86_64-linux-gnu/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch; };
-  darwin  = import ./nix/darwin/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch detachedSigs; };
+  darwin  = import ./nix/darwin/toolchain.nix { inherit pkgs version src sourceDateEpoch detachedSigs; };
   win64   = import ./nix/win64/toolchain.nix { inherit pkgs version src buildSystem sourceDateEpoch detachedSigs; };
 
   artifactTable = [
@@ -173,7 +159,7 @@ in {
   inherit (ppc64) ppc64Cross;
   inherit (aarch64) crossGlibc231;
   inherit (x86) crossGlibc231X86 crossGuixGccX86;
-  inherit (darwin) llvmPackages1914 clangDarwin lldDarwin llvmDarwin darwinSdk dependsNoQtDarwinX86 dependsNoQtDarwinArm64
+  inherit (darwin) clangDarwin lldDarwin llvmDarwin darwinSdk dependsNoQtDarwinX86 dependsNoQtDarwinArm64
     dependsDarwinX86 dependsDarwinArm64 bitcoindDarwinX86 bitcoindDarwinArm64 signapple;
   inherit (win64) mingwGuixGcc mingwGuixGccNoFp mingwBinutils pkgsCrossMingw dependsMingw dependsNoQtMingw
     bitcoindMingwNoGui bitcoindMingwGui

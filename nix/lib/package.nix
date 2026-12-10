@@ -46,7 +46,6 @@
 , gzip
 , zip
 , python3
-, python3Packages
 , cmake
 , version
 , src

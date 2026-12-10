@@ -15,26 +15,9 @@
 #
 , version
 , src
-# Target triple for the depends build. Native x86_64 by default; set to
-# e.g. "aarch64-linux-gnu" to cross-compile (depends then uses
-# <hostTriple>-gcc, which crossInputs must provide on PATH).
-, hostTriple ? "x86_64-linux-gnu"
-# Build the Qt GUI dependency tree. Disabled for the aarch64 spike.
+, hostTriple
 , buildQt ? true
-# Extra nativeBuildInputs providing the `<hostTriple>-gcc`/`-ar`/… cross
-# toolchain when cross-compiling (empty for a native build). When
-# non-empty, the build also unsets the Nix-exported CC/CXX/… so Bitcoin's
-# depends derives the host_toolchain-prefixed cross tools instead of the
-# native `gcc` (hosts/default.mk add_host_tool_func treats an
-# environment-set CC as the host compiler). For darwin hosts the inputs
-# are the UNPREFIXED clang/lld/llvm-* tools instead — darwin.mk resolves
-# them via `command -v clang` etc. from PATH.
-, crossInputs ? [ ]
-# Extracted macOS SDK (a directory containing
-# Xcode-<ver>-<build>-extracted-SDK-with-libcxx-headers/), required for
-# *-apple-darwin hostTriples; passed to make as SDK_PATH. A store-path
-# derivation (not an in-build extraction) so the -isysroot recorded in
-# the generated toolchain.cmake stays valid for the later bitcoind build.
+, crossInputs
 , darwinSdk ? null
 , runCommand
 , writeShellScript
@@ -256,19 +239,16 @@ let
 
   };
 
-  # copies the 'dependsSources.file' into the depends/sources dir for each depends
   cpDependsSources = lib.attrsets.mapAttrsToList (_: value:
-    "cp ${mkFetchSource value} ${dependsDir}/sources/${value.file}\n"
+    "cp ${mkFetchSource value} ${dependsDir}/sources/${value.file}"
     ) dependsSources;
 
 in
-gcc14Stdenv.mkDerivation (rec {
+gcc14Stdenv.mkDerivation ({
   name = "bitcoin-${version}-depends";
   pname = "bitcoin-depends";
 
-  srcs = [
-    src # Bitcoin Core
-  ];
+  inherit src;
 
   postUnpack = ''
     # Move the depends sources to the depends dir.
@@ -377,14 +357,9 @@ gcc14Stdenv.mkDerivation (rec {
     ../patches/depends-funcs-test-source-exists.patch
   ];
 
-  # When cross-compiling, crossCC provides the `<host>-gcc`/`<host>-g++`
-  # (etc.) that the depends Makefile invokes for HOST packages; the native
-  # `gcc`/`g++` from the build stdenv stay the BUILD compiler for the
-  # native helper tools (native_capnp, mpgen, …).
-  nativeBuildInputs = [ pkg-config ] ++ crossInputs;
-  buildInputs = [
-    python3 libtool autoconf automake cmake which bison flex gperf
-  ];
+  nativeBuildInputs = [
+    pkg-config python3 libtool autoconf automake cmake which bison flex gperf
+  ] ++ crossInputs;
 
   # The depends build invokes its own cmake configure commands; don't let
   # nixpkgs' cmake setup-hook run a top-level configure.
@@ -498,16 +473,10 @@ gcc14Stdenv.mkDerivation (rec {
         -e "s|/build/bitcoin-${version}/depends/${hostTriple}|$out|g" \
         -e "s|/bitcoin/depends/${hostTriple}|$out|g" {} +
   '';
-} // lib.optionalAttrs (crossInputs != [ ]) {
-  # When cross-compiling, unset the Nix-exported well-known tool vars so
-  # depends uses the <hostTriple>- cross toolchain for HOST packages (see
-  # crossInputs). The native `gcc` (default_build_CC) still builds the
-  # native helper tools. Added conditionally so the native x86_64
-  # derivation is byte-identical (no stray empty preBuild).
   preBuild = ''
     unset CC CXX AR RANLIB NM STRIP OBJCOPY OBJDUMP
   '';
-} // lib.optionalAttrs (crossInputs != [ ] && !isDarwin && !isMingw) {
+} // lib.optionalAttrs (!isDarwin && !isMingw) {
   # LINUX cross builds (every target triple): preseed the Qt configure
   # check results that come out differently in the Nix sandbox than in
   # GUIX's container, to upstream's values: HAVE_GETTIME/

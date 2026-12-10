@@ -47,9 +47,7 @@
 # CMAKE_C_COMPILER is guarded by `if(NOT DEFINED …)`). Running cmake by
 # hand also means bitcoin's own CMAKE_BUILD_TYPE default applies — the
 # same parity-by-construction GUIX gets by passing no build type.
-{ lib
-, gcc14Stdenv
-, fetchurl
+{ gcc14Stdenv
 , cmake
 , python3 # macdeployqtplus + package.sh's lief-based checks
 , zip # Info-ZIP 3.0, same as GUIX's `zip` — makes dist/bitcoin-macos-app.zip

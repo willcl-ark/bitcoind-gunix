@@ -22,8 +22,7 @@
 # here. Do NOT add `|| true` back: with 2.14 there is no verification step
 # left to tolerate, so any nonzero exit is a real failure, and swallowing it
 # only turns a missing signature into a confusing `mv: cannot stat` later.
-{ lib
-, runCommand
+{ runCommand
 , gnutar
 , zip
 , coreutils

@@ -6,7 +6,6 @@
 # lib/release-cross.nix and x86_64-linux-gnu/toolchain.nix for the full reasoning behind each flag.
 { lib
 , gcc14Stdenv
-, fetchurl
 , pkg-config
 , cmake
 , python3
@@ -61,12 +60,6 @@ let
     + " -ffile-prefix-map=${mingwPthreads}/include=/usr/include"
     + " -fdebug-prefix-map=/build/bitcoin-${version}=${distsrc}"
     + " -fdebug-prefix-map=/build/bitcoin-${version}/src=.";
-
-  binaries = [
-    "bin/bitcoin.exe" "bin/bitcoin-cli.exe" "bin/bitcoind.exe"
-    "bin/bitcoin-tx.exe" "bin/bitcoin-util.exe" "bin/bitcoin-wallet.exe"
-    "bin/bitcoin-qt.exe" "libexec/test_bitcoin.exe"
-  ];
 in
 gcc14Stdenv.mkDerivation ({
   inherit pname;

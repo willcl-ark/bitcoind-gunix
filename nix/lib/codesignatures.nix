@@ -21,10 +21,7 @@ runCommand name
 {
   nativeBuildInputs = [ gcc git ];
 } ''
-  cp -r ${src} ./repo
-  cd repo
-  git archive --format=tar HEAD > ../archive.tar
-  cd ..
+  git -C ${src} -c safe.directory='*' archive --format=tar HEAD > archive.tar
 
   $CC -O2 ${./gzip6.c} -I${zlib.dev}/include -L${zlib}/lib -lz -Wl,-rpath,${zlib}/lib -o gzip6
   ./gzip6 archive.tar "$out"

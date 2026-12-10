@@ -8,8 +8,7 @@
 # patched), the same signapple + elfesteem versions + the same detached
 # signatures reproduce upstream's signed bytes. Both outputs land in $out
 # and are gated against the upstream SHA256SUMS.
-{ lib
-, runCommand
+{ runCommand
 , gnutar
 , gzip
 , zip
