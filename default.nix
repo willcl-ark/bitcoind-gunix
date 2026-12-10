@@ -110,9 +110,13 @@ let
     name = "all.SHA256SUMS";
     files = map (a: a.file) artifactTable;
   };
+  nativePackage = {
+    x86_64-linux = targets.x86_64-linux-gnu.packaged;
+    aarch64-linux = targets.aarch64-linux-gnu.packaged;
+  }.${buildSystem};
 in {
   packages = {
-    default = if signedFlow then sha256sums else noncodesignedSha256sums;
+    default = nativePackage;
     noncodesigned-sha256sums = noncodesignedSha256sums;
     source-archive = sourceDistArchive;
 

@@ -18,8 +18,11 @@ Requires Nix with flakes enabled. Package names refer to the **target**,
 regardless of whether the build host is `x86_64-linux` or `aarch64-linux`.
 
 ```sh
-# Build all release artifacts and print SHA256SUMS
+# Build the native host target (x86_64-linux-gnu on x86_64, aarch64-linux-gnu on aarch64)
 nix build --print-build-logs
+
+# Build all release artifacts and print SHA256SUMS
+nix build .#sha256sums --print-build-logs
 cat result
 
 # Print Guix-comparable hashes (uname -m + sorted output/<host>/<file>) for any target(s)
@@ -27,6 +30,7 @@ nix run . -- x86_64-linux-gnu > hashes.txt
 nix run . -- x86_64-linux-gnu source-archive
 nix run . -- --flat x86_64-linux-gnu   # bare filenames (guix.sigs format)
 nix run . -- --noncodesigned           # all 21 non-codesigned artifacts
+nix run .                              # all 28 release artifacts
 ./scripts/hashes.sh x86_64-linux-gnu   # equivalent direct script invocation
 
 # Non-codesigned artifacts only (21 artifacts)
