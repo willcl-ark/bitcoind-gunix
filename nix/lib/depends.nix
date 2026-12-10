@@ -31,7 +31,7 @@ let
   # Darwin native_* tools must use clang+libc++ (matching Guix's llvm_toolchain):
   # native_qt's rcc sorts colliding qt_hash entries with std::sort, where libc++
   # and libstdc++ break ties differently.
-  libcxxClang = llvmPackages_19.libcxxClang;
+  inherit (llvmPackages_19) libcxxClang;
   libcxxLib = "${llvmPackages_19.libcxx}/lib";
   darwinBuildCC = writeShellScript "build-clang" ''
     exec ${libcxxClang}/bin/clang "$@"
@@ -60,7 +60,7 @@ let
       inherit sha256;
     };
 
-  dependsSources = (import ../release.nix).dependsSources;
+  inherit (import ../release.nix) dependsSources;
 
   cpDependsSources = lib.attrsets.mapAttrsToList (_: value:
     "cp ${mkFetchSource value} ${dependsDir}/sources/${value.file}"

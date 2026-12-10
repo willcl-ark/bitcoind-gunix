@@ -1,7 +1,7 @@
 # Workarounds for trivial-cross (aarch64-linux build host targeting aarch64-linux-gnu),
 # where config.sub canonicalizes build == host == target so gcc's build system takes
 # native-compiler paths instead of cross paths.
-final: prev: {
+_: prev: {
   gccWithoutTargetLibc = prev.gccWithoutTargetLibc.override (old: {
     cc = old.cc.overrideAttrs (oldCC: {
       configureFlags = (oldCC.configureFlags or [ ]) ++ [ "--disable-fixincludes" ];
