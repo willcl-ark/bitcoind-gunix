@@ -1,4 +1,4 @@
-{ pkgs, common, version, src, buildSystem, sourceDateEpoch }:
+{ pkgs, common, version, src, dependsSrc, buildSystem, sourceDateEpoch }:
 
 { triple
 , pnameSuffix
@@ -202,20 +202,14 @@ let
   } crossGuixGcc;
   crossInputsNoFp = [ crossGuixGccNoFp crossGuixGccNoFp.bintools ];
 
-  dependsNoQt = pkgs.callPackage ./depends.nix {
-    inherit common version src;
+  dependsSet = pkgs.callPackage ./depends.nix {
+    inherit common version dependsSrc crossInputs;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = triple;
-    buildQt = false;
-    inherit crossInputs;
   };
-  depends = pkgs.callPackage ./depends.nix {
-    inherit common version src;
-    inherit (pkgs) gcc14Stdenv;
-    hostTriple = triple;
-    buildQt = true;
-    inherit crossInputs;
-  };
+  dependsNoQt = dependsSet.noQt;
+  depends = dependsSet.full;
+  dependsPackages = dependsSet.packages;
   releaseArgs = {
     inherit common version src;
     inherit (pkgs) gcc14Stdenv;
@@ -243,7 +237,7 @@ let
     pname = "bitcoin-${pnameSuffix}-packaged";
   };
 in {
-  inherit depends dependsNoQt bitcoindNoGui bitcoindGui packaged;
+  inherit depends dependsNoQt dependsPackages bitcoindNoGui bitcoindGui packaged;
   bitcoind = packaged.installed;
   toolchain = {
     glibc = crossGlibc231;

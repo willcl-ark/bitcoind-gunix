@@ -13,6 +13,15 @@ let
     inherit (release.src) url hash;
   };
 
+  # Extract only depends/ and src/ipc/libmultiprocess (the sole local_dir package)
+  # once so per-package depends derivations unpack ~2 MB instead of the full tree.
+  dependsSrc = pkgs.runCommand "bitcoin-${version}-depends-src" { } ''
+    mkdir -p "$out"
+    tar -xzf ${src} -C "$out" \
+      bitcoin-${version}/depends \
+      bitcoin-${version}/src/ipc/libmultiprocess
+  '';
+
   signedFlow = release.detachedSigs != null;
   detachedSigs = if !signedFlow then null else pkgs.fetchgit {
     inherit (release.detachedSigs) url rev hash;
@@ -30,11 +39,11 @@ let
     };
 
   mkLinuxTarget = import ./nix/lib/linux-target.nix {
-    inherit pkgs common version src buildSystem sourceDateEpoch;
+    inherit pkgs common version src dependsSrc buildSystem sourceDateEpoch;
   };
 
   darwin = import ./nix/targets/darwin {
-    inherit pkgs common version src sourceDateEpoch detachedSigs;
+    inherit pkgs common version src dependsSrc sourceDateEpoch detachedSigs;
   };
 
   targets = {
@@ -45,7 +54,7 @@ let
     riscv64-linux-gnu = import ./nix/targets/riscv64-linux-gnu.nix { inherit mkLinuxTarget; };
     inherit (darwin) x86_64-apple-darwin arm64-apple-darwin;
     x86_64-w64-mingw32 = import ./nix/targets/win64 {
-      inherit pkgs common version src buildSystem sourceDateEpoch detachedSigs;
+      inherit pkgs common version src dependsSrc buildSystem sourceDateEpoch detachedSigs;
     };
   };
 

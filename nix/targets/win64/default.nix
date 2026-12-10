@@ -1,4 +1,4 @@
-{ pkgs, common, version, src, buildSystem, sourceDateEpoch, detachedSigs }:
+{ pkgs, common, version, src, dependsSrc, buildSystem, sourceDateEpoch, detachedSigs }:
 
 let
   pins = import ../../pins.nix;
@@ -222,20 +222,14 @@ let
     hostTriple = mingwTriple;
   };
 
-  dependsNoQtMingw = pkgs.callPackage ../../lib/depends.nix {
-    inherit common version src;
+  dependsSet = pkgs.callPackage ../../lib/depends.nix {
+    inherit common version dependsSrc;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = mingwTriple;
-    buildQt = false;
     crossInputs = mingwCrossInputs;
   };
-  dependsMingw = pkgs.callPackage ../../lib/depends.nix {
-    inherit common version src;
-    inherit (pkgs) gcc14Stdenv;
-    hostTriple = mingwTriple;
-    buildQt = true;
-    crossInputs = mingwCrossInputs;
-  };
+  dependsNoQtMingw = dependsSet.noQt;
+  dependsMingw = dependsSet.full;
 
   mingwReleaseArgs = {
     inherit common version src;
@@ -284,6 +278,7 @@ let
 in {
   depends = dependsMingw;
   dependsNoQt = dependsNoQtMingw;
+  dependsPackages = dependsSet.packages;
   bitcoindNoGui = bitcoindMingwNoGui;
   bitcoindGui = bitcoindMingwGui;
   bitcoind = bitcoindMingw;

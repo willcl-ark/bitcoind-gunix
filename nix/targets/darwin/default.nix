@@ -1,4 +1,4 @@
-{ pkgs, common, version, src, sourceDateEpoch, detachedSigs }:
+{ pkgs, common, version, src, dependsSrc, sourceDateEpoch, detachedSigs }:
 
 let
   llvmPackages = pkgs.llvmPackages_19;
@@ -33,18 +33,14 @@ let
 
   mkDarwinTarget = { host, arch }:
     let
-      dependsNoQt = pkgs.callPackage ../../lib/depends.nix {
-        inherit common version src darwinSdk crossInputs;
+      dependsSet = pkgs.callPackage ../../lib/depends.nix {
+        inherit common version dependsSrc darwinSdk crossInputs;
         inherit (pkgs) gcc14Stdenv;
         hostTriple = host;
-        buildQt = false;
       };
-      depends = pkgs.callPackage ../../lib/depends.nix {
-        inherit common version src darwinSdk crossInputs;
-        inherit (pkgs) gcc14Stdenv;
-        hostTriple = host;
-        buildQt = true;
-      };
+      dependsNoQt = dependsSet.noQt;
+      depends = dependsSet.full;
+      dependsPackages = dependsSet.packages;
       bitcoind = pkgs.callPackage ./release.nix {
         inherit common version src sourceDateEpoch depends dependsNoQt crossInputs;
         inherit (pkgs) gcc14Stdenv;
@@ -56,7 +52,7 @@ let
         codesigningTarball = "${bitcoind.dist}/bitcoin-${version}-${host}-codesigning.tar.gz";
       };
     in {
-      inherit dependsNoQt depends bitcoind toolchain;
+      inherit dependsNoQt depends dependsPackages bitcoind toolchain;
       packaged = bitcoind.dist;
     } // pkgs.lib.optionalAttrs (detachedSigs != null) {
       inherit signed;
