@@ -13,5 +13,21 @@
     in {
       packages = forAllSystems (system: (evalSystem system).packages);
       legacyPackages = forAllSystems (system: (evalSystem system).legacyPackages);
+      apps = forAllSystems (system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+          hashes = {
+            type = "app";
+            program = "${pkgs.writeShellApplication {
+              name = "hashes";
+              runtimeInputs = with pkgs; [ bash coreutils findutils gnused ];
+              text = ''exec bash ${./scripts/hashes.sh} "$@"'';
+            }}/bin/hashes";
+            meta.description = "Build release targets and print Guix-comparable SHA256 hashes";
+          };
+        in {
+          default = hashes;
+          inherit hashes;
+        });
     };
 }

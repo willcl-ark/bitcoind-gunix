@@ -22,6 +22,13 @@ regardless of whether the build host is `x86_64-linux` or `aarch64-linux`.
 nix build --print-build-logs
 cat result
 
+# Print Guix-comparable hashes (uname -m + sorted output/<host>/<file>) for any target(s)
+nix run . -- x86_64-linux-gnu > hashes.nix
+nix run . -- x86_64-linux-gnu source-archive
+nix run . -- --flat x86_64-linux-gnu   # bare filenames (guix.sigs format)
+nix run . -- --noncodesigned           # all 21 non-codesigned artifacts
+./scripts/hashes.sh x86_64-linux-gnu   # equivalent direct script invocation
+
 # Non-codesigned artifacts only (21 artifacts)
 nix build .#noncodesigned-sha256sums --print-build-logs
 
