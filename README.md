@@ -23,7 +23,7 @@ nix build --print-build-logs
 cat result
 
 # Print Guix-comparable hashes (uname -m + sorted output/<host>/<file>) for any target(s)
-nix run . -- x86_64-linux-gnu > hashes.nix
+nix run . -- x86_64-linux-gnu > hashes.txt
 nix run . -- x86_64-linux-gnu source-archive
 nix run . -- --flat x86_64-linux-gnu   # bare filenames (guix.sigs format)
 nix run . -- --noncodesigned           # all 21 non-codesigned artifacts
@@ -51,8 +51,10 @@ nix build .#x86_64-w64-mingw32-signed
 nix build .#source-archive
 nix build .#codesignatures
 
-# Internals (depends trees, unpacked binaries, toolchains) via legacyPackages:
+# Internals (depends trees, per-package depends caches, unpacked binaries, toolchains) via legacyPackages:
 nix build .#targets.x86_64-linux-gnu.depends
+nix build .#targets.x86_64-linux-gnu.dependsPackages.boost
+nix build .#targets.x86_64-linux-gnu.dependsPackages.qt
 nix build .#targets.x86_64-linux-gnu.bitcoind
 nix build .#targets.x86_64-w64-mingw32.toolchain.nsis
 ```

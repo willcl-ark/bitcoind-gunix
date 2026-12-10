@@ -28,7 +28,7 @@ Build one or more flake targets (default: all release targets) and print
 
 Examples:
   ./scripts/hashes.sh x86_64-linux-gnu
-  ./scripts/hashes.sh x86_64-linux-gnu source-archive > hashes.nix
+  ./scripts/hashes.sh x86_64-linux-gnu source-archive > hashes.txt
   ./scripts/hashes.sh --flat x86_64-linux-gnu
   ./scripts/hashes.sh --noncodesigned
 EOF
