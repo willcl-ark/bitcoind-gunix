@@ -1,27 +1,3 @@
-# Apply Bitcoin Core's win64 detached Authenticode signatures with
-# osslsigncode and assemble the two SIGNED win64 artifacts byte-identically
-# to upstream:
-#   bitcoin-<version>-win64-setup.exe   (signed NSIS installer)
-#   bitcoin-<version>-win64.zip         (signed binary tree)
-#
-# Mirrors contrib/guix/libexec/codesign.sh's `*mingw*)` case: extract the
-# -codesigning.tar.gz (windeploy/{detached-sig-create.sh,win-codesign.cert,
-# unsigned/...}), `osslsigncode attach-signature` each unsigned .exe with its
-# detached-sigs .pem (codesignatures/win/...), then `find|sort|zip -X@` the
-# resulting bitcoin-<version>/ tree.
-#
-# osslsigncode 2.14 (GUIX's pin since v32.0rc2; 2.5 before that) REMOVED
-# -CAfile from attach-signature — `osslsigncode attach-signature --help`
-# lists only -add-msi-dse/-h/-in/-nest/-out/-sigin, and -CAfile now exists
-# only under the separate `verify` command. Passing it makes 2.14 exit with
-# "Unknown option: -CAfile" and write NO output. That split is exactly why
-# upstream's codesign.sh gained a standalone `osslsigncode verify -CAfile …
-# -ignore-crl -ignore-cdp` pass (and manifest_codesign.scm gained nss-certs)
-# at the same time. That verify pass only re-reads the file attach-signature
-# already wrote, so it cannot change the emitted bytes and is not reproduced
-# here. Do NOT add `|| true` back: with 2.14 there is no verification step
-# left to tolerate, so any nonzero exit is a real failure, and swallowing it
-# only turns a missing signature into a confusing `mv: cannot stat` later.
 { runCommand
 , gnutar
 , zip
@@ -29,9 +5,9 @@
 , findutils
 , osslsigncode
 , version
-, sourceDateEpoch    # release tag commit epoch (== GUIX SOURCE_DATE_EPOCH)
-, codesigningTarball # win64-codesigning.tar.gz
-, detachedSigs       # bitcoin-core/bitcoin-detached-sigs (win/ tree)
+, sourceDateEpoch
+, codesigningTarball
+, detachedSigs
 }:
 
 let
@@ -47,8 +23,6 @@ runCommand "bitcoin-${version}-win64-signed"
 
   mkdir distsrc && cd distsrc
   tar xf ${codesigningTarball}
-
-  # The detached-sigs checkout == codesign.sh's `git archive HEAD` extract.
   ln -s ${detachedSigs} codesignatures
 
   mkdir -p "$out"
