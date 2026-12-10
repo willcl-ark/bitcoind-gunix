@@ -1,36 +1,37 @@
-# This is a basic workflow to help you get started with Actions
-
 name: CI
 
-# Controls when the workflow will run
 on:
-  # Triggers the workflow on push or pull request events but only for the "master" branch
   push:
     branches: [ "*" ]
   pull_request:
     branches: [ "*" ]
-
-  # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
-# The checked-in noncodesigned.SHA256SUMS and all.SHA256SUMS are the
-# guix.sigs attestations for v32.0 (the final release). Every artifact
-# derivation gates its own sha256 against them, so a mismatch fails the
-# nix build and with it the job. The print-hashes job at the end builds
-# and prints both files.
 jobs:
-  # This workflow contains a single job called "build"
   build:
-    # The type of runner that the job will run on
     runs-on: ubuntu-latest
-
-    # Steps represent a sequence of tasks that will be executed as part of the job
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-linux-gnu
+            needs_userns: true
+          - target: aarch64-linux-gnu
+          - target: riscv64-linux-gnu
+          - target: arm-linux-gnueabihf
+          - target: powerpc64-linux-gnu
+          - target: x86_64-apple-darwin
+            signed: x86_64-apple-darwin-signed
+            needs_userns: true
+          - target: arm64-apple-darwin
+            signed: arm64-apple-darwin-signed
+            needs_userns: true
+          - target: x86_64-w64-mingw32
+            signed: x86_64-w64-mingw32-signed
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
       - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v31
         with:
-          nix_path: nixpkgs=channel:nixos-25.11
           extra_nix_config: |
             experimental-features = nix-command flakes
       - uses: DeterminateSystems/magic-nix-cache-action@v14
@@ -38,195 +39,22 @@ jobs:
         with:
           name: 0xb10c-bitcoind-gunix
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      # Each archive build prints its own sha256 (ungated — see the note
-      # at the top). Building the tarballs also builds .#bitcoind, which
-      # prints the per-binary and per-.dbg hashes. Building the Qt GUI
-      # makes the first run long; the Cachix cache makes later ones fast.
-      - run: nix build .#bitcoind -o result-bitcoind --print-build-logs
-      - run: nix build .#tarball -o result-tarball --print-build-logs
-      - run: nix build .#debugTarball -o result-debug-tarball --print-build-logs
-
-  # The aarch64 release is cross-compiled on the same x86_64 runner (no qemu —
-  # the build only emits aarch64 ELFs, it never runs them). Kept as a separate
-  # job from the x86_64 build because it's a long, independent build (its own
-  # gcc 14 / glibc 2.31 / binutils 2.41 cross toolchain + Qt6 cross depends);
-  # running in parallel keeps either result visible without waiting on the
-  # other, and a failure points squarely at one architecture.
-  build-aarch64:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
-        with:
-          nix_path: nixpkgs=channel:nixos-25.11
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v14
-      - uses: cachix/cachix-action@v17
-        with:
-          name: 0xb10c-bitcoind-gunix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - run: nix build .#bitcoindAarch64 -o result-bitcoind --print-build-logs
-      - run: nix build .#tarballAarch64 -o result-tarball --print-build-logs
-      - run: nix build .#debugTarballAarch64 -o result-debug-tarball --print-build-logs
-
-  # The riscv64 release, cross-compiled on the same x86_64 runner — the
-  # exact analog of build-aarch64 (its own riscv64 cross toolchain +
-  # cross depends; the tarball drvs gate both archive sha256s).
-  build-riscv64:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
-        with:
-          nix_path: nixpkgs=channel:nixos-25.11
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v14
-      - uses: cachix/cachix-action@v17
-        with:
-          name: 0xb10c-bitcoind-gunix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - run: nix build .#bitcoindRiscv64 -o result-bitcoind --print-build-logs
-      - run: nix build .#tarballRiscv64 -o result-tarball --print-build-logs
-      - run: nix build .#debugTarballRiscv64 -o result-debug-tarball --print-build-logs
-
-  # The armhf and powerpc64 releases. The tarball drvs gate both archive
-  # sha256s internally; these jobs re-assert them externally.
-  build-armhf:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
-        with:
-          nix_path: nixpkgs=channel:nixos-25.11
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v14
-      - uses: cachix/cachix-action@v17
-        with:
-          name: 0xb10c-bitcoind-gunix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - run: nix build .#tarballArmhf -o result-tarball --print-build-logs
-      - run: nix build .#debugTarballArmhf -o result-debug-tarball --print-build-logs
-
-  build-ppc64:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
-        with:
-          nix_path: nixpkgs=channel:nixos-25.11
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v14
-      - uses: cachix/cachix-action@v17
-        with:
-          name: 0xb10c-bitcoind-gunix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - run: nix build .#tarballPpc64 -o result-tarball --print-build-logs
-      - run: nix build .#debugTarballPpc64 -o result-debug-tarball --print-build-logs
-
-  # The two macOS releases, cross-built on the same x86_64 runner with the
-  # bare clang/lld 19.1.7 toolchain + the Xcode SDK (fetched from the public
-  # bitcoincore.org mirror). Each job builds the full chain for one host —
-  # three published non-codesigned artifacts (-unsigned.tar.gz/.zip and
-  # -codesigning.tar.gz, all from noncodesigned.SHA256SUMS; the signed
-  # .tar.gz/.zip come from all.SHA256SUMS). The bitcoind step builds inside an
-  # unshare/userns chroot (for byte-identical LC_UUIDs), which needs
-  # CLONE_NEWUSER; Ubuntu 24.04+'s AppArmor unprivileged_userns_restriction
-  # blocks that for unconfined processes (`unshare: write failed
-  # /proc/self/uid_map: Operation not permitted`), so each job first
-  # disables it via sysctl. The SDK-embedding closures ARE pushed to Cachix
-  # (the SDK is already public on the depends-sources mirror).
-  build-darwin-x86:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
-        with:
-          nix_path: nixpkgs=channel:nixos-25.11
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v14
-      - uses: cachix/cachix-action@v17
-        with:
-          name: 0xb10c-bitcoind-gunix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - name: Allow unprivileged user namespaces (needed for the darwin chroot build)
+      - name: Allow unprivileged user namespaces (chroot builds)
+        if: matrix.needs_userns
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: nix build .#tarballDarwinX86 -o result-unsigned-tar --print-build-logs
-      - run: nix build .#zipDarwinX86 -o result-unsigned-zip --print-build-logs
-      - run: nix build .#codesigningDarwinX86 -o result-codesigning --print-build-logs
-      - run: nix build .#signedDarwinX86 -o result-signed --print-build-logs
+      - run: nix build .#${{ matrix.target }} --print-build-logs
+      - if: matrix.signed
+        run: nix build .#${{ matrix.signed }} --print-build-logs
 
-  build-darwin-arm64:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
-        with:
-          nix_path: nixpkgs=channel:nixos-25.11
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v14
-      - uses: cachix/cachix-action@v17
-        with:
-          name: 0xb10c-bitcoind-gunix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - name: Allow unprivileged user namespaces (needed for the darwin chroot build)
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: nix build .#tarballDarwinArm64 -o result-unsigned-tar --print-build-logs
-      - run: nix build .#zipDarwinArm64 -o result-unsigned-zip --print-build-logs
-      - run: nix build .#codesigningDarwinArm64 -o result-codesigning --print-build-logs
-      - run: nix build .#signedDarwinArm64 -o result-signed --print-build-logs
-
-  # win64 (x86_64-w64-mingw32). The steps build + assert the 4 published
-  # non-codesigned archive/installer artifacts: unsigned + debug zips, NSIS
-  # installer and the codesigning tarball (all from
-  # noncodesigned.SHA256SUMS), plus the signed installer + zip from
-  # all.SHA256SUMS.
-  build-win64:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
-        with:
-          nix_path: nixpkgs=channel:nixos-25.11
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v14
-      - uses: cachix/cachix-action@v17
-        with:
-          name: 0xb10c-bitcoind-gunix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - run: nix build .#bitcoindMingw -o result-bitcoind --print-build-logs
-      - run: nix build .#unsignedZipMingw -o result-unsigned-zip --print-build-logs
-      - run: nix build .#debugZipMingw -o result-debug-zip --print-build-logs
-      - run: nix build .#setupExeMingw -o result-setup-unsigned --print-build-logs
-      - run: nix build .#codesigningMingw -o result-codesigning --print-build-logs
-      - run: nix build .#signedMingw -o result-signed --print-build-logs
-
-  # "Cross everywhere" verification on an AARCH64 build host. The flake
-  # exposes the same pipeline per build system (attr names refer to the
-  # TARGET), so on this arm runner `.#tarballAarch64` is an aarch64
-  # cross-to-self build (the trivial cross) and `.#tarball` is the x86_64
-  # release cross-compiled FROM aarch64. Every derivation gates the exact
-  # same upstream hashes as the x86_64-hosted jobs above — success here
-  # proves the outputs are build-host-independent. Nothing in these jobs
-  # shares store paths with the x86_64-hosted Cachix entries (different
-  # build-host drvs), so the first run is a long cold build; Cachix caches
-  # subsequent runs.
   build-on-aarch64-host:
     runs-on: ubuntu-24.04-arm
-
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-linux-gnu
+          - target: x86_64-linux-gnu
+            needs_userns: true
     steps:
       - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v31
@@ -238,46 +66,18 @@ jobs:
         with:
           name: 0xb10c-bitcoind-gunix
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - run: nix build .#tarballAarch64 -o result-tarball --print-build-logs
+      - name: Allow unprivileged user namespaces (chroot builds)
+        if: matrix.needs_userns
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: nix build .#${{ matrix.target }} --print-build-logs
 
-  build-x86-target-on-aarch64-host:
-    runs-on: ubuntu-24.04-arm
-
-    steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v14
-      - uses: cachix/cachix-action@v17
-        with:
-          name: 0xb10c-bitcoind-gunix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - run: nix build .#tarball -o result-tarball --print-build-logs
-
-  # NOTE (v32.0): the nix derivations gate every artifact against the
-  # checked-in noncodesigned.SHA256SUMS / all.SHA256SUMS, both of which
-  # exist for the final release (bitcoin-detached-sigs is tagged v32.0).
-  # This job builds both aggregators, each of which fails unless the whole
-  # file equals the checked-in attestation, and prints them.
   print-hashes:
     runs-on: ubuntu-latest
-    needs:
-      - build
-      - build-aarch64
-      - build-riscv64
-      - build-armhf
-      - build-ppc64
-      - build-darwin-x86
-      - build-darwin-arm64
-      - build-win64
-
+    needs: [ build ]
     steps:
       - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v31
         with:
-          nix_path: nixpkgs=channel:nixos-25.11
           extra_nix_config: |
             experimental-features = nix-command flakes
       - uses: DeterminateSystems/magic-nix-cache-action@v14
@@ -285,22 +85,13 @@ jobs:
         with:
           name: 0xb10c-bitcoind-gunix
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      # The darwin artifacts build inside an unshare/userns chroot
-      # (LC_UUID byte-identity); a Cachix miss here needs CLONE_NEWUSER,
-      # which Ubuntu 24.04+'s AppArmor blocks by default.
-      - name: Allow unprivileged user namespaces (darwin sub-drv rebuild fallback)
+      - name: Allow unprivileged user namespaces (chroot builds)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Build and print noncodesigned.SHA256SUMS (diffed against guix.sigs)
+      - name: Build and print noncodesigned.SHA256SUMS
         run: |
-          set -e
-          nix build .#noncodesignedSha256sums -o noncodesigned.SHA256SUMS.built --print-build-logs
+          nix build .#noncodesigned-sha256sums -o noncodesigned.SHA256SUMS.built --print-build-logs
           cat noncodesigned.SHA256SUMS.built
-      # all.SHA256SUMS adds the 6 signed artifacts + the codesignatures
-      # archive. Three guix.sigs signers published a byte-identical one for
-      # the final release, so this job DIFFS against the checked-in file
-      # and fails the build on any mismatch.
-      - name: Build and print all.SHA256SUMS (signed artifacts included)
+      - name: Build and print all.SHA256SUMS
         run: |
-          set -e
           nix build .#sha256sums -o all.SHA256SUMS.built --print-build-logs
           cat all.SHA256SUMS.built
