@@ -224,7 +224,7 @@ let
     hostTriple = triple;
     crossInputs = crossInputsNoFp;
     guixGcc = crossGuixGcc.cc;
-    linuxHeaders = linuxHeaders61;
+    extraPrefixMaps = [ "${linuxHeaders61}/include=/usr/include" ];
   };
   bitcoindNoGui = pkgs.callPackage ./release-cross.nix (releaseArgs // {
     pname = "bitcoind-${pnameSuffix}-nogui";

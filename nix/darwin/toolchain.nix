@@ -1,41 +1,11 @@
 { pkgs, common, version, src, sourceDateEpoch, detachedSigs }:
 
-  #
-  # ───────────────────── macOS (darwin) toolchain ──────────────────────
-  #
-  # GUIX builds the two darwin releases (arm64-/x86_64-apple-darwin) with
-  # plain clang-toolchain-19 + lld-19 (symlinked as `ld`) from its
-  # llvm.scm — LLVM/clang/lld 19.1.4 — against the extracted Xcode SDK;
-  # there is NO custom gcc/glibc cross toolchain for darwin at all
-  # (manifest.scm, darwin branch). nixpkgs-26.05's llvmPackages_19 is
-  # 19.1.7, so re-pin the whole LLVM set to GUIX's exact 19.1.4 (clang
-  # point releases contain codegen fixes — the version must match).
-  #
-  # The toolchain is used UNWRAPPED — bare clang/clang++/ld.lld/llvm-* on
-  # PATH, like the binaries in GUIX's profile: depends/hosts/darwin.mk
-  # passes all the cross flags explicitly (--target, -isysroot,
-  # -nostdlibinc, -iwithsysroot, -mlinker-version=711), and skipping the
-  # nixpkgs cc-wrapper means none of its injected flags (hardening,
-  # frame pointers, -march) exist in the first place. Note darwin release
-  # builds carry no -g and Mach-O has no .comment, so compile flags are
-  # never recorded in the artifacts.
-  # The pin is done via an OVERLAY (own nixpkgs import, like the cross
-  # package sets) rather than a plain llvmPackages_19.override: the llvm
-  # build takes LLVM_TABLEGEN from buildPackages.llvmPackages_19.tblgen
-  # through the splice machinery, which a local .override doesn't reach —
-  # it would TableGen 19.1.4's .td files with a 19.1.7 tblgen. The overlay
-  # makes the spliced set the pinned one, so tblgen is 19.1.4 as well
-  # (GUIX builds tblgen in-tree from the same source).
-
 let
   llvmPackages = pkgs.llvmPackages_19;
-  # nixpkgs moves clang's builtin headers (stdarg.h etc.) into the
-  # separate `lib` output and normally reglues them via the cc-wrapper's
-  # -resource-dir — which we don't use. clang locates its resource dir
-  # relative to the REALPATH of the executable, so symlinking the
-  # binaries wouldn't work either: reunite real copies of bin/ with a
-  # complete lib/clang/19 in one GUIX-shaped store path.
-  clangDarwin = pkgs.runCommand "clang-guix-19.1.7" {} ''
+
+  # Clang resolves its resource dir relative to the binary's realpath; copy bin/
+  # and builtin headers into one store path so bare clang works without cc-wrapper.
+  clangDarwin = pkgs.runCommand "clang-guix-19.1.7" { } ''
     mkdir -p $out/lib/clang/19
     cp -a ${llvmPackages.clang-unwrapped}/bin $out/bin
     cp -a ${llvmPackages.clang-unwrapped.lib}/lib/clang/19/include \
@@ -44,15 +14,7 @@ let
   lldDarwin = llvmPackages.lld;
   llvmDarwin = llvmPackages.llvm;
 
-  # The extracted macOS SDK (headers + frameworks + libc++ headers,
-  # produced by contrib/macdeploy/gen-sdk.py from the Xcode 26.1.1 xip).
-  # Publicly hosted on Bitcoin Core's depends-sources mirror; the sha256
-  # is the one documented in contrib/macdeploy/README.md. Extracted into
-  # its own store path so the -isysroot baked into depends'
-  # toolchain.cmake remains valid in the downstream bitcoind build
-  # sandbox. NOTE: Apple-licensed content — never push this path (or
-  # anything whose closure contains it) to the public Cachix.
-  darwinSdk = pkgs.runCommand "darwin-sdk-xcode-26.1.1-17B100" {} ''
+  darwinSdk = pkgs.runCommand "darwin-sdk-xcode-26.1.1-17B100" { } ''
     mkdir $out
     tar -xf ${pkgs.fetchurl {
       url = "https://bitcoincore.org/depends-sources/sdks/Xcode-26.1.1-17B100-extracted-SDK-with-libcxx-headers.tar";
@@ -60,81 +22,51 @@ let
     }} -C $out
   '';
 
-  darwinCrossInputs = [ clangDarwin lldDarwin llvmDarwin ];
-
-  # depends trees for the two darwin releases. Unlike the Linux targets
-  # there is no custom cross toolchain: darwin.mk picks the bare
-  # clang/llvm-* tools off PATH (crossInputs) and compiles against the
-  # SDK; the native helper tools still use the gcc14 stdenv like every
-  # other target (GUIX: gcc-toolchain-14 as NATIVE_GCC, build.sh).
-  # TWO depends trees per host, like upstream's two build passes:
-  # build_macos.sh builds depends with NO_QT=1 under BASE_CACHE
-  # .../GUIX/BUILD, build_macos_gui.sh the full tree under .../GUIX/GUI.
-  dependsNoQtDarwinX86 = pkgs.callPackage ../lib/depends.nix {
-    inherit common version src darwinSdk;
-    inherit (pkgs) gcc14Stdenv;
-    hostTriple = "x86_64-apple-darwin";
-    buildQt = false;
-    crossInputs = darwinCrossInputs;
-  };
-  dependsNoQtDarwinArm64 = pkgs.callPackage ../lib/depends.nix {
-    inherit common version src darwinSdk;
-    inherit (pkgs) gcc14Stdenv;
-    hostTriple = "arm64-apple-darwin";
-    buildQt = false;
-    crossInputs = darwinCrossInputs;
-  };
-  dependsDarwinX86 = pkgs.callPackage ../lib/depends.nix {
-    inherit common version src darwinSdk;
-    inherit (pkgs) gcc14Stdenv;
-    hostTriple = "x86_64-apple-darwin";
-    buildQt = true;
-    crossInputs = darwinCrossInputs;
-  };
-  dependsDarwinArm64 = pkgs.callPackage ../lib/depends.nix {
-    inherit common version src darwinSdk;
-    inherit (pkgs) gcc14Stdenv;
-    hostTriple = "arm64-apple-darwin";
-    buildQt = true;
-    crossInputs = darwinCrossInputs;
-  };
-
-  bitcoindDarwinX86 = pkgs.callPackage ./release.nix {
-    inherit common version src sourceDateEpoch;
-    inherit (pkgs) gcc14Stdenv;
-    depends = dependsDarwinX86;
-    dependsNoQt = dependsNoQtDarwinX86;
-    crossInputs = darwinCrossInputs;
-    hostTriple = "x86_64-apple-darwin";
-    pname = "bitcoind-darwin-x86_64";
-  };
-  bitcoindDarwinArm64 = pkgs.callPackage ./release.nix {
-    inherit common version src sourceDateEpoch;
-    inherit (pkgs) gcc14Stdenv;
-    depends = dependsDarwinArm64;
-    dependsNoQt = dependsNoQtDarwinArm64;
-    crossInputs = darwinCrossInputs;
-    hostTriple = "arm64-apple-darwin";
-    pname = "bitcoind-darwin-arm64";
-  };
-  # --- darwin signed artifacts -------------------------------------------
+  crossInputs = [ clangDarwin lldDarwin llvmDarwin ];
   signapple = pkgs.callPackage ./signapple.nix { };
-  signedDarwinX86 = pkgs.callPackage ./signed.nix {
-    inherit version sourceDateEpoch signapple detachedSigs;
-    host = "x86_64-apple-darwin";
-    arch = "x86_64";
-    codesigningTarball = "${bitcoindDarwinX86.dist}/bitcoin-${version}-x86_64-apple-darwin-codesigning.tar.gz";
-  };
-  signedDarwinArm64 = pkgs.callPackage ./signed.nix {
-    inherit version sourceDateEpoch signapple detachedSigs;
-    host = "arm64-apple-darwin";
-    arch = "arm64";
-    codesigningTarball = "${bitcoindDarwinArm64.dist}/bitcoin-${version}-arm64-apple-darwin-codesigning.tar.gz";
-  };
+
+  mkDarwinTarget = { host, arch }:
+    let
+      dependsNoQt = pkgs.callPackage ../lib/depends.nix {
+        inherit common version src darwinSdk crossInputs;
+        inherit (pkgs) gcc14Stdenv;
+        hostTriple = host;
+        buildQt = false;
+      };
+      depends = pkgs.callPackage ../lib/depends.nix {
+        inherit common version src darwinSdk crossInputs;
+        inherit (pkgs) gcc14Stdenv;
+        hostTriple = host;
+        buildQt = true;
+      };
+      bitcoind = pkgs.callPackage ./release.nix {
+        inherit common version src sourceDateEpoch depends dependsNoQt crossInputs;
+        inherit (pkgs) gcc14Stdenv;
+        hostTriple = host;
+        pname = "bitcoind-darwin-${arch}";
+      };
+      signed = pkgs.callPackage ./signed.nix {
+        inherit version sourceDateEpoch signapple detachedSigs host arch;
+        codesigningTarball = "${bitcoind.dist}/bitcoin-${version}-${host}-codesigning.tar.gz";
+      };
+    in {
+      inherit dependsNoQt depends bitcoind;
+      packaged = bitcoind.dist;
+    } // pkgs.lib.optionalAttrs (detachedSigs != null) {
+      inherit signed;
+    };
+
+  x86 = mkDarwinTarget { host = "x86_64-apple-darwin"; arch = "x86_64"; };
+  arm64 = mkDarwinTarget { host = "arm64-apple-darwin"; arch = "arm64"; };
 in {
-  inherit clangDarwin lldDarwin llvmDarwin darwinSdk
-    dependsDarwinX86 dependsDarwinArm64 dependsNoQtDarwinX86 dependsNoQtDarwinArm64
-    bitcoindDarwinX86 bitcoindDarwinArm64 signapple;
+  inherit clangDarwin lldDarwin llvmDarwin darwinSdk signapple;
+  dependsNoQtDarwinX86 = x86.dependsNoQt;
+  dependsDarwinX86 = x86.depends;
+  bitcoindDarwinX86 = x86.bitcoind;
+  dependsNoQtDarwinArm64 = arm64.dependsNoQt;
+  dependsDarwinArm64 = arm64.depends;
+  bitcoindDarwinArm64 = arm64.bitcoind;
 } // pkgs.lib.optionalAttrs (detachedSigs != null) {
-  inherit signedDarwinX86 signedDarwinArm64;
+  signedDarwinX86 = x86.signed;
+  signedDarwinArm64 = arm64.signed;
 }

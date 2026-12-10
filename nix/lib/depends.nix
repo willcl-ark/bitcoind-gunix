@@ -447,84 +447,20 @@ gcc14Stdenv.mkDerivation ({
     unset CC CXX AR RANLIB NM STRIP OBJCOPY OBJDUMP
   '';
 } // lib.optionalAttrs (!isDarwin && !isMingw) {
-  # LINUX cross builds (every target triple): preseed the Qt configure
-  # check results that come out differently in the Nix sandbox than in
-  # GUIX's container, to upstream's values: HAVE_GETTIME/
-  # HAVE_SHM_OPEN_SHM_UNLINK make FindWrapRt succeed (the WrapRt::WrapRt
-  # target must exist for the posix ipc features), and TEST_posix_shm/
-  # TEST_posix_sem turn on QT_FEATURE_posix_shm/posix_sem like upstream.
-  # The effect on the output is exactly two feature-gated-to-EMPTY objects
-  # (qsharedmemory_posix.cpp, qsystemsemaphore_posix.cpp — the selected ipc
-  # backend is sysv on both sides, and the stripped runtime binaries
-  # byte-matched all along): they contribute the two STT_FILE symtab
-  # entries that were the final 96 bytes between our
-  # bitcoin-qt.dbg/bitcoin-gui.dbg and upstream's.
-  #
-  # NOTE (v32.x branch-off): this used to be TWO blocks, because x86_64
-  # additionally had to disable hosts/linux.mk's
-  # `ifeq (86,$(findstring 86,$(build_arch)))` special case — which forced
-  # ALL x86_64 host tools to the native unprefixed ones on an x86 build
-  # machine, pulling the plain build stdenv's glibc 2.42 into host
-  # packages. Upstream DELETED that conditional (and the i686/x86_64
-  # *_linux_CC overrides with it) at the branch-off, so depends now always
-  # takes the `$(default_host_CC) -m64` path and the workaround is gone.
+  # Preseed Qt's posix ipc feature checks to match Guix's container (adds two empty STT_FILE entries in .dbg).
   postPatch = ''
     sed -i 's|-DCMAKE_PREFIX_PATH=$(host_prefix)$|-DCMAKE_PREFIX_PATH=$(host_prefix) -DHAVE_GETTIME=ON -DHAVE_SHM_OPEN_SHM_UNLINK=ON -DTEST_posix_shm=ON -DTEST_posix_sem=ON|' \
       packages/qt.mk
     grep -q 'TEST_posix_shm' packages/qt.mk || { echo "qt.mk posix preseed sed failed"; exit 1; }
   '';
-} // lib.optionalAttrs isDarwin {
-  # darwin: hide the BUILD machine's glibc lib dir from CMake's find
-  # commands in HOST packages. find_library derives search PREFIXES from
-  # every $PATH entry (strip /bin, probe <prefix>/lib) — in the Nix env
-  # that reaches the stdenv glibc, so e.g. FindWrapRt's
-  # find_library(LIBRT rt) returns the ELF librt.so, which then poisons
-  # the Mach-O try_compile link ("ld64.lld: error: …librt.so: unhandled
-  # file type") and flips Qt's WrapRt/clock_gettime checks to FAILED
-  # (configure aborts: "Target Core links to WrapRt::WrapRt but the
-  # target was not found"); zeromq's find_library(RT_LIBRARY rt) would
-  # likewise leak "-lrt" into zmq.pc. In GUIX's container the same
-  # probing finds NO matching unversioned librt.so (their find comes out
-  # NOTFOUND — upstream's build succeeding proves it: WrapRt::WrapRt
-  # exists there only as an EMPTY interface target), so ignoring the one
-  # ELF dir that satisfies these lookups is outcome-identical.
-  # CMAKE_SYSTEM_IGNORE_PATH (not CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_
-  # PATH=OFF, which also breaks find_program's make/compiler lookup; not
-  # -DLIBRT=LIBRT-NOTFOUND, which find_library re-runs on -NOTFOUND).
-  # Two seds: funcs.mk's host-package cmake invocation (zeromq, capnp,
-  # boost, qrencode) and qt.mk's own config.opt mechanism.
+} // lib.optionalAttrs (isDarwin || isMingw) {
+  # Hide host glibc from CMake find_library so WrapRt / zeromq don't pick up host ELF librt.so.
   postPatch = ''
     sed -i 's|^\$(1)_cmake += -DCMAKE_SYSTEM_NAME=\$(\$(host_os)_cmake_system_name)$|&\n$(1)_cmake += -DCMAKE_SYSTEM_IGNORE_PATH=${gcc14Stdenv.cc.libc}/lib|' \
       funcs.mk
     grep -q 'CMAKE_SYSTEM_IGNORE_PATH' funcs.mk || { echo "funcs.mk ignore-path sed failed"; exit 1; }
-    sed -i 's|^\$(package)_cmake_opts += -DQT_NO_APPLE_SDK_MAX_VERSION_CHECK=ON$|&\n$(package)_cmake_opts += -DCMAKE_SYSTEM_IGNORE_PATH=${gcc14Stdenv.cc.libc}/lib|' \
+    sed -i 's|^\$(package)_cmake_opts += ${if isDarwin then "-DQT_NO_APPLE_SDK_MAX_VERSION_CHECK=ON" else ''-DCMAKE_SYSTEM_NAME=\$(\$(host_os)_cmake_system_name)''}$|&\n$(package)_cmake_opts += -DCMAKE_SYSTEM_IGNORE_PATH=${gcc14Stdenv.cc.libc}/lib|' \
       packages/qt.mk
     grep -q 'CMAKE_SYSTEM_IGNORE_PATH' packages/qt.mk || { echo "qt.mk ignore-path sed failed"; exit 1; }
-    # (The former qtbase cocoa `CMAKE_VERSION VERSION_LESS "3.25"` PCH-guard
-    # sed is gone: GUIX now builds with cmake-minimal 3.31, so upstream's
-    # guard no longer fires there either and PCH stays enabled on both
-    # sides. Likewise the darwin LIBRARY_PATH export: setup.sh's
-    # llvm_toolchain no longer sets one, so kj fibers are ON upstream.)
-  '';
-} // lib.optionalAttrs isMingw {
-  # mingw: same BUILD-glibc find_library leak as darwin. In the Nix sandbox
-  # CMake's find_library derives search prefixes from $PATH and reaches the
-  # stdenv glibc, so Qt's FindWrapRt finds the ELF librt.so and tries to
-  # build a WrapRt::WrapRt target around it — which then fails for the
-  # Windows target ("Target Core links to WrapRt::WrapRt but the target was
-  # not found"), aborting Qt configure. In GUIX's container the same probe
-  # finds NO unversioned librt.so (glibc 2.39 ships none), so WrapRt is an
-  # empty interface target and Core links fine. Hide the one ELF dir that
-  # satisfies the lookup (CMAKE_SYSTEM_IGNORE_PATH) — outcome-identical, the
-  # same fix as the darwin block. NO posix-shm/sem preseed: Windows Qt uses
-  # the win32 shared-memory backend, so QT_FEATURE_posix_shm/sem stay OFF
-  # like upstream.
-  postPatch = ''
-    sed -i 's|^\$(1)_cmake += -DCMAKE_SYSTEM_NAME=\$(\$(host_os)_cmake_system_name)$|&\n$(1)_cmake += -DCMAKE_SYSTEM_IGNORE_PATH=${gcc14Stdenv.cc.libc}/lib|' \
-      funcs.mk
-    grep -q 'CMAKE_SYSTEM_IGNORE_PATH' funcs.mk || { echo "funcs.mk ignore-path sed failed"; exit 1; }
-    sed -i 's|^\$(package)_cmake_opts += -DCMAKE_SYSTEM_NAME=\$(\$(host_os)_cmake_system_name)$|&\n$(package)_cmake_opts += -DCMAKE_SYSTEM_IGNORE_PATH=${gcc14Stdenv.cc.libc}/lib|' \
-      packages/qt.mk
-    grep -q 'CMAKE_SYSTEM_IGNORE_PATH' packages/qt.mk || { echo "qt.mk mingw ignore-path sed failed"; exit 1; }
   '';
 })
