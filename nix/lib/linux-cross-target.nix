@@ -26,6 +26,7 @@
 }:
 let
   inherit (pkgs) lib;
+  pins = import ../pins.nix;
 
   pkgsCross = import nixpkgsPath {
     localSystem = buildSystem;
@@ -59,12 +60,10 @@ let
     stdenv = pkgsCross.gcc14Stdenv;
     linuxHeaders = linuxHeaders61;
   }).overrideAttrs (old: {
-    version = "2.31";
+    version = pins.glibc.version;
     src = pkgs.fetchgit {
-      name = "glibc-2.31";
-      url = "https://sourceware.org/git/glibc.git";
-      rev = "28eb5caf895ced5d895cb02757e109004a2d33e5";
-      hash = "sha256-qNwcD7BCXzHJvKr9m8PuJ8qkQ74KjQczRx5XHViWWR0=";
+      name = "glibc-${pins.glibc.version}";
+      inherit (pins.glibc) url rev hash;
     };
     patches = glibcPatches;
     configureFlags =

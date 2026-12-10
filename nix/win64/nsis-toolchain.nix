@@ -25,8 +25,7 @@
 }:
 
 let
-  # GUIX's exact scons flags (make-nsis #:scons-flags). The stub/plugin/util
-  # cross-compile is driven by XGCC_W32_PREFIX; makensis builds natively.
+  pin = (import ../pins.nix).nsis;
   sconsFlags = [
     "UNICODE=yes"
     ''SKIPUTILS=MakeLangId,Makensisw,NSIS Menu,SubStart,zip2exe''
@@ -41,13 +40,9 @@ let
 in
 stdenv.mkDerivation {
   pname = "nsis";
-  version = "3.11";
+  inherit (pin) version;
 
-  src = fetchurl {
-    url = "https://prdownloads.sourceforge.net/nsis/nsis-3.11-src.tar.bz2";
-    # GUIX's hash for nsis-3.11-src.tar.bz2 (installers.scm at c5eee3336cc1).
-    hash = "sha256-GecgYmduvcZ8EdwDK6gLl5zb/9OIbGCwS7RCzdQB/0s=";
-  };
+  src = fetchurl { inherit (pin) url hash; };
 
   # GUIX's patch: SConstruct passes the real os.environ to the build env so
   # PATH / the cross toolchain are visible to the sub-compiles.

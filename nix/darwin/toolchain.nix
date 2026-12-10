@@ -14,12 +14,10 @@ let
   lldDarwin = llvmPackages.lld;
   llvmDarwin = llvmPackages.llvm;
 
-  darwinSdk = pkgs.runCommand "darwin-sdk-xcode-26.1.1-17B100" { } ''
+  sdkPin = (import ../pins.nix).darwinSdk;
+  darwinSdk = pkgs.runCommand sdkPin.name { } ''
     mkdir $out
-    tar -xf ${pkgs.fetchurl {
-      url = "https://bitcoincore.org/depends-sources/sdks/Xcode-26.1.1-17B100-extracted-SDK-with-libcxx-headers.tar";
-      sha256 = "9600fa93644df674ee916b5e2c8a6ba8dacf631996a65dc922d003b98b5ea3b1";
-    }} -C $out
+    tar -xf ${pkgs.fetchurl { inherit (sdkPin) url sha256; }} -C $out
   '';
 
   crossInputs = [ clangDarwin lldDarwin llvmDarwin ];

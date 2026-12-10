@@ -1,6 +1,7 @@
 { pkgs, common, version, src, buildSystem, sourceDateEpoch, detachedSigs }:
 
 let
+  pins = import ../pins.nix;
   mingwTriple = "x86_64-w64-mingw32";
 
   # Separate clean cross import avoids a splice cycle with pkgsCrossMingw's windows overlay.
@@ -14,11 +15,7 @@ let
   mingwCrtBinutils = import ../lib/cross-binutils.nix {
     inherit pkgs;
     pkgsCross = mingwBootSet;
-    version = "2.44";
-    src = pkgs.fetchurl {
-      url = "mirror://gnu/binutils/binutils-2.44.tar.bz2";
-      hash = "sha256-9mOQpmH6oRfQD6suec8tydCXtCzClr8/hnfR57RS3Do=";
-    };
+    pin = pins.binutils244;
     patches = [
       ../patches/binutils-2.41-fix-cross.patch
       ../patches/binutils-loongson-workaround.patch
@@ -274,13 +271,8 @@ let
   bitcoindMingw = packagedMingw.installed;
 
   osslsigncode214 = pkgs.osslsigncode.overrideAttrs (_: {
-    version = "2.14";
-    src = pkgs.fetchFromGitHub {
-      owner = "mtrojnar";
-      repo = "osslsigncode";
-      rev = "2.14";
-      hash = "sha256-jAiGW6B3wxasESvpMRYxh0sWIPkV7L37owpwlNNlyxs=";
-    };
+    inherit (pins.osslsigncode) version;
+    src = pkgs.fetchFromGitHub { inherit (pins.osslsigncode) owner repo rev hash; };
     doCheck = false;
   });
 

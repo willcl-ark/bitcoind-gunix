@@ -12,37 +12,25 @@
 }:
 
 let
-  # signapple's `apply` verifies the result, exercising
-  # certvalidator.ValidationContext(additional_critical_extensions=…) — a
-  # keyword that only exists in achow101's FORK (GUIX manifest commit
-  # a145bf25), not stock certvalidator. So we must use the fork.
+  pins = import ../pins.nix;
+
+  # signapple `apply` calls certvalidator.ValidationContext(additional_critical_extensions=...),
+  # which only exists in achow101's fork.
   certvalidator = python3Packages.buildPythonPackage {
     pname = "certvalidator";
-    version = "0.1-a145bf25";
+    inherit (pins.certvalidator) version;
     pyproject = true;
     build-system = [ python3Packages.setuptools ];
-    src = fetchFromGitHub {
-      owner = "achow101";
-      repo = "certvalidator";
-      rev = "a145bf25eb75a9f014b3e7678826132efbba6213";
-      hash = "sha256-0yQGITuxvF75QOg+pY+k5tzKFvUeN3xpOmEUHfuZguM=";
-    };
+    src = fetchFromGitHub { inherit (pins.certvalidator) owner repo rev hash; };
     propagatedBuildInputs = with python3Packages; [ asn1crypto oscrypto ];
-    doCheck = false; # tests want oscryptotests (GUIX disables them too)
+    doCheck = false;
     pythonImportsCheck = [ "certvalidator" ];
   };
 
   elfesteem = python3Packages.buildPythonPackage {
     pname = "elfesteem";
-    version = "0.1-2eb1e53";
-    src = fetchFromGitHub {
-      owner = "LRGH";
-      repo = "elfesteem";
-      rev = "2eb1e5384ff7a220fd1afacd4a0170acff54fe56";
-      hash = "sha256-Jpfc5I7FmzVZymxeXNirVImKOc69TWGDRj8ESBm6ph8=";
-    };
-    # setup.py-based (setuptools); no tests (PYTHONPATH issues — GUIX
-    # disables them too).
+    inherit (pins.elfesteem) version;
+    src = fetchFromGitHub { inherit (pins.elfesteem) owner repo rev hash; };
     pyproject = true;
     build-system = [ python3Packages.setuptools ];
     doCheck = false;
@@ -51,15 +39,10 @@ let
 in
 python3Packages.buildPythonApplication {
   pname = "signapple";
-  version = "0.2.0-85bfcec";
+  inherit (pins.signapple) version;
   pyproject = true;
 
-  src = fetchFromGitHub {
-    owner = "achow101";
-    repo = "signapple";
-    rev = "85bfcecc33d2773bc09bc318cec0614af2c8e287";
-    hash = "sha256-z6OnIwgsONBpNRVZqpPf5QtQ+KET4gebwQNxiyiV2J8=";
-  };
+  src = fetchFromGitHub { inherit (pins.signapple) owner repo rev hash; };
 
   build-system = [ python3Packages.poetry-core ];
 

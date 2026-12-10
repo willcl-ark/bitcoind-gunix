@@ -34,14 +34,11 @@ let
   # autoreconfHook, and autoconf 2.72's AC_PROG_CC auto-selects the
   # NEWEST C standard the compiler supports — 5.3.0's io.c K&R-style
   # casts don't compile as C23.)
+  gawkPin = (import ../pins.nix).gawk;
   gawk530 = pkgs.gawk.overrideAttrs (o: {
-    version = "5.3.0";
-    src = pkgs.fetchurl {
-      url = "mirror://gnu/gawk/gawk-5.3.0.tar.xz";
-      sha256 = "02x97iyl9v84as4rkdrrkfk2j4vy4r3hpp3rkp3gh3qxs79id76a";
-    };
+    inherit (gawkPin) version;
+    src = pkgs.fetchurl { inherit (gawkPin) url sha256; };
     configureFlags = (o.configureFlags or [ ]) ++ [ "ac_cv_prog_cc_c23=no" ];
-    # gcc 15 also DEFAULTS to gnu23, so pin the dialect explicitly too.
     env = (o.env or { }) // { NIX_CFLAGS_COMPILE = "-std=gnu17"; };
   });
 
