@@ -14,5 +14,4 @@ mkLinuxTarget {
     "-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer"
     "-march=armv8-a"
   ];
-  debugCanonMap = false;
 }

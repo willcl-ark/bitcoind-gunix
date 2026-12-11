@@ -170,7 +170,6 @@ let
       ];
       patches = (old.patches or [ ]) ++ [
         ../../patches/gcc-ssa-generation.patch
-        ../../patches/gcc-debug-canon-prefix-map.patch
       ];
       dontStrip = true;
       preConfigure = (old.preConfigure or "") + gasCfiPreConfigure mingwBinutils;
@@ -243,7 +242,6 @@ let
       "${mingwCrt.dev}/include=/usr/include"
       "${pkgsCrossMingw.windows.pthreads}/include=/usr/include"
     ];
-    canonDepends = true;
     hostTriple = mingwTriple;
   };
   bitcoindMingwNoGui = pkgs.callPackage ../../lib/release-cross.nix (mingwReleaseArgs // {

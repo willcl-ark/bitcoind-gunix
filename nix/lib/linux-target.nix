@@ -13,9 +13,6 @@
 , gccTargetExtraFlags ? ""
 , stripTargetExtraFlags ? [ ]
 , stripCcWrapperFlags ? [ "-fno-omit-frame-pointer" ]
-, debugCanonMap ? true
-, canonDepends ? true
-, distsrcChroot ? false
 , extraCXXFLAGS ? ""
 , fatalLinkWarnings ? true
 }:
@@ -165,7 +162,6 @@ let
         ++ linuxBaseGccFlags;
       patches = (old.patches or [ ]) ++ [
         ../patches/gcc-ssa-generation.patch
-        ../patches/gcc-debug-canon-prefix-map.patch
       ];
       nativeBuildInputs = gccNativeInputs ++ (old.nativeBuildInputs or [ ]);
       # Match Guix's libgcc DW_AT_producer (-g 3x, -O2 3x) and comp_dir; keep libstdc++ debug-less.
@@ -206,7 +202,7 @@ let
   releaseArgs = {
     inherit common version src;
     inherit (pkgs) gcc14Stdenv;
-    inherit extraCXXFLAGS debugCanonMap canonDepends distsrcChroot fatalLinkWarnings;
+    inherit extraCXXFLAGS fatalLinkWarnings;
     hostTriple = triple;
     inherit crossInputs;
     guixGcc = crossGuixGcc.cc;

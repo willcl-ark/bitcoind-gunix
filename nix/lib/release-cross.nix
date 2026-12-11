@@ -15,9 +15,6 @@
 , extraPrefixMaps ? [ ]
 , hostTriple
 , extraCXXFLAGS ? ""
-, debugCanonMap ? false
-, canonDepends ? false
-, distsrcChroot ? false
 , guiOnly ? false
 , fatalLinkWarnings ? true
 , pname
@@ -30,22 +27,11 @@ let
 
   cflags = "-O2 -g"
     + lib.optionalString isMingw " -fno-ident"
-    + lib.optionalString (!canonDepends)
-        " -ffile-prefix-map=${depends}=/bitcoin/depends/${hostTriple}"
     + " -ffile-prefix-map=${guixGcc}/include/c++/14.3.0=/usr/include/c++"
     + " -ffile-prefix-map=${guixGcc}/${hostTriple}/sys-include=/usr/include"
     + " -ffile-prefix-map=${guixGcc}/lib/gcc=/usr/lib/gcc"
     + lib.concatMapStrings (m: " -ffile-prefix-map=${m}") extraPrefixMaps
-    + (if debugCanonMap || distsrcChroot
-       then " -fdebug-prefix-map=${distsrc}/src=."
-       else " -fdebug-prefix-map=/build/bitcoin-${version}=${distsrc}"
-          + " -fdebug-prefix-map=/build/bitcoin-${version}/src=.");
-
-  # Rewrites routed through NIX_DEBUG_CANON_PREFIX_MAP are malloc'd rather than
-  # GGC-allocated, preventing argv prefix-map rewrites from perturbing var-tracking.
-  canonPairs =
-    lib.optional (debugCanonMap && !distsrcChroot) "/build/bitcoin-${version}=${distsrc}"
-    ++ lib.optional canonDepends "${depends}=/bitcoin/depends/${hostTriple}";
+    + " -fdebug-prefix-map=${distsrc}/src=.";
 
   ldflagsAfter = " -Wl,-O2"
     + lib.optionalString fatalLinkWarnings " -Wl,--fatal-warnings"
@@ -58,16 +44,15 @@ gcc14Stdenv.mkDerivation ({
   name = pname;
 
   # GUI pass configures with -Werror=dev, which fails if Python is absent.
-  nativeBuildInputs = [ pkg-config cmake ]
+  nativeBuildInputs = [ pkg-config cmake util-linux ]
     ++ lib.optional guiOnly python3
-    ++ lib.optional distsrcChroot util-linux
     ++ crossInputs;
 
   cmakeBuildDir = "build";
   # Match Bitcoin Core's default RelWithDebInfo (nixpkgs' cmake hook forces Release).
   cmakeBuildType = "RelWithDebInfo";
   cmakeFlags = [
-    "--toolchain=${depends}/toolchain.cmake"
+    "--toolchain=/bitcoin/depends/${hostTriple}/toolchain.cmake"
     "-DBUILD_BENCH=OFF"
     "-DBUILD_FUZZ_BINARY=OFF"
     "-DBUILD_GUI_TESTS=OFF"
@@ -93,9 +78,9 @@ gcc14Stdenv.mkDerivation ({
     ${common.stripRandomSeed}
 
     mkdir -p depends "$NIX_BUILD_TOP/bitcoin/depends"
-    ln -s ${depends} depends/${hostTriple}
+    ln -sfn /bitcoin/depends/${hostTriple} depends/${hostTriple}
     # mpgen bakes /build/bitcoin/depends/${hostTriple}/native as its capnp_PREFIX.
-    ln -sfn ${depends} "$NIX_BUILD_TOP/bitcoin/depends/${hostTriple}"
+    ln -sfn /bitcoin/depends/${hostTriple} "$NIX_BUILD_TOP/bitcoin/depends/${hostTriple}"
   '' + lib.optionalString (!isMingw) ''
     # Query the ELF dynamic linker path from upstream's setup.sh.
     dynamic_linker=$(
@@ -130,8 +115,6 @@ gcc14Stdenv.mkDerivation ({
     NIX_NO_SELF_RPATH = "1";
   } // lib.optionalAttrs isMingw {
     LDFLAGS = "-Wl,--no-insert-timestamp -Wl,--fatal-warnings";
-  } // lib.optionalAttrs (canonPairs != [ ]) {
-    NIX_DEBUG_CANON_PREFIX_MAP = lib.concatStringsSep ":" canonPairs;
   };
 
   hardeningDisable = common.guixHardeningDisable;
@@ -139,10 +122,11 @@ gcc14Stdenv.mkDerivation ({
   dontGzipMan = true;
   doCheck = false;
   enableParallelBuilding = true;
-} // lib.optionalAttrs distsrcChroot {
-  # Compile at Guix's literal DISTSRC so gcc's parsed paths match upstream.
-  # NIX_ENFORCE_PURITY=0 prevents cc-wrapper from dropping -I paths under /distsrc-base;
-  # stripRandomSeed must run again after re-sourcing $stdenv/setup inside the chroot.
+
+  # Compile at Guix's literal DISTSRC and /bitcoin/depends/<host> so gcc's parsed
+  # paths match upstream without needing a custom prefix-map patch. NIX_ENFORCE_PURITY=0
+  # keeps cc-wrapper from dropping -I/-L paths outside /nix/store; stripRandomSeed
+  # must run again after re-sourcing $stdenv/setup inside the chroot.
   postPatch = ''
     if [ -z "''${IN_DISTSRC_CHROOT:-}" ]; then
       cat > "$NIX_BUILD_TOP/inner-build.sh" <<'INNEREOF'
@@ -157,6 +141,10 @@ gcc14Stdenv.mkDerivation ({
       ${common.mkChrootScript {
         inherit distsrc;
         srcBindExpr = ''"$PWD"'';
+        extraSetup = ''
+          mkdir -p "$nr/bitcoin/depends/${hostTriple}"
+          mount --bind ${depends} "$nr/bitcoin/depends/${hostTriple}"
+        '';
         innerScript = "$NIX_BUILD_TOP/inner-build.sh";
       }}
       exec unshare --user --map-root-user --mount "$bash_bin" "$NIX_BUILD_TOP/enter-chroot.sh"

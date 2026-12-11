@@ -270,11 +270,10 @@ let
         runHook preInstall
         mkdir -p "$out"
         mv ${hostTriple}/* "$out/"
-        # Rewrite build-time and Guix prefixes in .cmake/.pc files to $out; .a binaries keep /bitcoin.
+        # Rewrite build-time prefixes in .cmake/.pc files to Guix's /bitcoin/depends/<host>
+        # so release builds (which mount depends there) never expose /nix/store paths.
         find "$out" -type f \( -name '*.cmake' -o -name '*.pc' \) \
-          -exec sed -i \
-            -e "s|/build/bitcoin/depends/${hostTriple}|$out|g" \
-            -e "s|/bitcoin/depends/${hostTriple}|$out|g" {} +
+          -exec sed -i "s|/build/bitcoin/depends/${hostTriple}|/bitcoin/depends/${hostTriple}|g" {} +
         runHook postInstall
       '';
     });
