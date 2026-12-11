@@ -9,7 +9,6 @@
 , gccFilterFlags ? [ ]
 , gccArchFlags ? [ ]
 , gccConfigureFlags ? [ ]
-, gccExtraPatches ? [ ]
 , gccNativeInputs ? [ ]
 , gccTargetExtraFlags ? ""
 , stripTargetExtraFlags ? [ ]
@@ -36,18 +35,33 @@ let
   linuxHeaders61 = import ./linux-headers.nix { inherit pkgs pkgsCross; };
   crossBinutils = import ./cross-binutils.nix { inherit pkgs pkgsCross; };
 
-  # Default-PIE bootstrap cross gcc14 for building glibc 2.31 without explicit
-  # -fpie or frame-pointer flags leaking into glibc's DW_AT_producer.
+  # Shared Guix linux-base-gcc configure flags used for both the bootstrap glibc GCC
+  # and the final cross GCC (matching make-bitcoin-cross-toolchain in manifest_build.scm).
+  linuxBaseGccFlags = [
+    "--enable-default-pie=yes"
+    "--enable-default-ssp=yes"
+    "--enable-initfini-array=yes"
+    "--enable-host-bind-now=yes"
+    "--enable-gprofng=no"
+    "--disable-gcov"
+    "--disable-libgomp"
+    "--disable-libquadmath"
+    "--disable-libsanitizer"
+    "--disable-lto"
+    "--disable-nls"
+    "--disable-tm-clone-registry"
+    "--with-as=${crossBinutils}/bin/${triple}-as"
+    "--with-ld=${crossBinutils}/bin/${triple}-ld"
+  ] ++ gccArchFlags ++ gccConfigureFlags;
+
+  # Bootstrap cross gcc14 for building glibc 2.31 without explicit -fpie or
+  # frame-pointer flags leaking into glibc's DW_AT_producer.
   gcc14NoFpCC = pkgsCross.buildPackages.gcc14.cc.overrideAttrs (o: {
     configureFlags =
       (builtins.filter (f: !(builtins.elem f gccFilterFlags)) (o.configureFlags or [ ]))
-      ++ [
-        "--enable-default-pie=yes"
-        "--disable-tm-clone-registry"
-        "--with-as=${crossBinutils}/bin/${triple}-as"
-        "--with-ld=${crossBinutils}/bin/${triple}-ld"
-      ]
-      ++ gccArchFlags;
+      ++ linuxBaseGccFlags;
+    patches = (o.patches or [ ]) ++ [ ../patches/gcc-ssa-generation.patch ];
+    nativeBuildInputs = gccNativeInputs ++ (o.nativeBuildInputs or [ ]);
   });
   gcc14NoFp = common.stripWrapperFlags {
     flags = stripCcWrapperFlags;
@@ -66,9 +80,16 @@ let
     configureFlags =
       (builtins.filter
         (f: !(lib.hasPrefix "--enable-kernel" f
-          || f == "--enable-stack-protector=strong"
-          || f == "--enable-cet=permissive"
-          || f == "--enable-fortify-source"))
+          || builtins.elem f [
+            "--enable-add-ons"
+            "--enable-bind-now"
+            "--enable-cet=permissive"
+            "--enable-fortify-source"
+            "--enable-stack-protector=strong"
+            "--enable-static-pie"
+            "--disable-profile"
+            "--without-fp"
+          ]))
         (old.configureFlags or [ ]))
       ++ [
         "--enable-stack-protector=all"
@@ -141,28 +162,11 @@ let
     }).overrideAttrs (old: {
       configureFlags =
         (builtins.filter (f: !(builtins.elem f gccFilterFlags)) (old.configureFlags or [ ]))
-        ++ [
-          "--enable-default-pie=yes"
-          "--enable-default-ssp=yes"
-          "--enable-initfini-array=yes"
-          "--enable-host-bind-now=yes"
-          "--enable-gprofng=no"
-          "--disable-gcov"
-          "--disable-libgomp"
-          "--disable-libquadmath"
-          "--disable-libsanitizer"
-          "--disable-lto"
-          "--disable-nls"
-          "--disable-tm-clone-registry"
-          "--with-as=${crossBinutils}/bin/${triple}-as"
-          "--with-ld=${crossBinutils}/bin/${triple}-ld"
-        ]
-        ++ gccArchFlags
-        ++ gccConfigureFlags;
+        ++ linuxBaseGccFlags;
       patches = (old.patches or [ ]) ++ [
         ../patches/gcc-ssa-generation.patch
         ../patches/gcc-debug-canon-prefix-map.patch
-      ] ++ gccExtraPatches;
+      ];
       nativeBuildInputs = gccNativeInputs ++ (old.nativeBuildInputs or [ ]);
       # Match Guix's libgcc DW_AT_producer (-g 3x, -O2 3x) and comp_dir; keep libstdc++ debug-less.
       preBuild = (old.preBuild or "") + ''

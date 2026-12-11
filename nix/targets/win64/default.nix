@@ -38,9 +38,13 @@ let
   # Swap gcc 14.3.0 source into stdenvNoLibc's unwrapped cc via overrideAttrs so the
   # bootstrap binutils-wrapper/headers stay untouched (avoiding a broken mingw bash build).
   mingwCc14Unwrapped = mingwBootSet.stdenvNoLibc.cc.cc.overrideAttrs (old: {
-    inherit (mingwBootSet.buildPackages.gcc14.cc) version src patches;
+    inherit (mingwBootSet.buildPackages.gcc14.cc) version src;
+    patches = (mingwBootSet.buildPackages.gcc14.cc.patches or [ ]) ++ [
+      ../../patches/gcc-ssa-generation.patch
+    ];
     postPatch = builtins.replaceStrings [ "15.2.0" ] [ "14.3.0" ] (old.postPatch or "");
-    configureFlags = (old.configureFlags or [ ]) ++ [
+    configureFlags = (builtins.filter (f: f != "--enable-default-pie")
+      (old.configureFlags or [ ])) ++ [
       "--with-as=${mingwCrtBinutils}/bin/${mingwTriple}-as"
       "--with-ld=${mingwCrtBinutils}/bin/${mingwTriple}-ld"
     ];
