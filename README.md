@@ -69,9 +69,9 @@ nix build .#targets.x86_64-linux-gnu.bitcoind
 nix build .#targets.x86_64-w64-mingw32.toolchain.nsis
 ```
 
-Chroot-based builds (`x86_64-linux-gnu` and both macOS targets) use
-`unshare --user --mount`; on Ubuntu 24.04+ with AppArmor restrictions enabled,
-allow unprivileged user namespaces first:
+Release builds compile inside a user-namespace chroot (`unshare --user --mount`)
+at Guix's literal source and `depends` paths; on Ubuntu 24.04+ with AppArmor
+restrictions enabled, allow unprivileged user namespaces first:
 
 ```sh
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

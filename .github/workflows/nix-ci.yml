@@ -15,17 +15,14 @@ jobs:
       matrix:
         include:
           - target: x86_64-linux-gnu
-            needs_userns: true
           - target: aarch64-linux-gnu
           - target: riscv64-linux-gnu
           - target: arm-linux-gnueabihf
           - target: powerpc64-linux-gnu
           - target: x86_64-apple-darwin
             signed: x86_64-apple-darwin-signed
-            needs_userns: true
           - target: arm64-apple-darwin
             signed: arm64-apple-darwin-signed
-            needs_userns: true
           - target: x86_64-w64-mingw32
             signed: x86_64-w64-mingw32-signed
     steps:
@@ -40,7 +37,6 @@ jobs:
           name: 0xb10c-bitcoind-gunix
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
       - name: Allow unprivileged user namespaces (chroot builds)
-        if: matrix.needs_userns
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: nix build .#${{ matrix.target }} --print-build-logs
       - if: matrix.signed
@@ -54,7 +50,6 @@ jobs:
         include:
           - target: aarch64-linux-gnu
           - target: x86_64-linux-gnu
-            needs_userns: true
     steps:
       - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v31
@@ -67,7 +62,6 @@ jobs:
           name: 0xb10c-bitcoind-gunix
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
       - name: Allow unprivileged user namespaces (chroot builds)
-        if: matrix.needs_userns
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: nix build .#${{ matrix.target }} --print-build-logs
 
