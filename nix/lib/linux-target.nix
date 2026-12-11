@@ -186,12 +186,10 @@ let
     });
   };
 
-  crossInputs = [ crossGuixGcc crossGuixGcc.bintools ];
-
   crossGuixGccNoFp = common.stripWrapperFlags {
     flags = stripCcWrapperFlags;
   } crossGuixGcc;
-  crossInputsNoFp = [ crossGuixGccNoFp crossGuixGccNoFp.bintools ];
+  crossInputs = [ crossGuixGccNoFp crossGuixGccNoFp.bintools ];
 
   dependsSet = pkgs.callPackage ./depends.nix {
     inherit common dependsSrc crossInputs;
@@ -206,7 +204,7 @@ let
     inherit (pkgs) gcc14Stdenv;
     inherit extraCXXFLAGS debugCanonMap canonDepends distsrcChroot fatalLinkWarnings;
     hostTriple = triple;
-    crossInputs = crossInputsNoFp;
+    inherit crossInputs;
     guixGcc = crossGuixGcc.cc;
     extraPrefixMaps = [ "${linuxHeaders61}/include=/usr/include" ];
   };
@@ -224,7 +222,7 @@ let
     hostTriple = triple;
     noGui = bitcoindNoGui;
     gui = bitcoindGui;
-    crossInputs = crossInputsNoFp;
+    inherit crossInputs;
     pname = "bitcoin-${pnameSuffix}-packaged";
   };
 in {

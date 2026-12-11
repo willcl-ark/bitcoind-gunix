@@ -187,12 +187,10 @@ let
       '';
     });
   };
-  mingwCrossInputs = [ mingwGuixGcc mingwGuixGcc.bintools ];
-
   mingwGuixGccNoFp = common.stripWrapperFlags {
     flags = [ "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" ];
   } mingwGuixGcc;
-  mingwCrossInputsNoFp = [ mingwGuixGccNoFp mingwGuixGccNoFp.bintools ];
+  mingwCrossInputs = [ mingwGuixGccNoFp mingwGuixGccNoFp.bintools ];
 
   # NSIS stubs use Guix's plain win32-threads gcc-14 + binutils 2.44 + msvcrt CRT.
   nsisBintools = pkgsCrossMingw.stdenv.cc.bintools.override {
@@ -234,7 +232,7 @@ let
   mingwReleaseArgs = {
     inherit common version src;
     inherit (pkgs) gcc14Stdenv;
-    crossInputs = mingwCrossInputsNoFp;
+    crossInputs = mingwCrossInputs;
     guixGcc = mingwGuixGcc.cc;
     # gcc realpaths symlinkJoin headers to their component outputs.
     extraPrefixMaps = [
@@ -259,7 +257,7 @@ let
     hostTriple = mingwTriple;
     noGui = bitcoindMingwNoGui;
     gui = bitcoindMingwGui;
-    crossInputs = mingwCrossInputsNoFp;
+    crossInputs = mingwCrossInputs;
     pname = "bitcoin-win64-packaged";
   };
   bitcoindMingw = packagedMingw.installed;

@@ -184,16 +184,11 @@ let
     doCheck = false;
     enableParallelBuilding = true;
 
-    # Override nixpkgs cc-wrapper's frame-pointer injection to match bare -O2 per arch.
     env = {
       # depends sets PKG_CONFIG_SYSROOT_DIR=/, yielding -I//build/... which
       # cc-wrapper's purity check drops because of the leading double slash.
       NIX_ENFORCE_PURITY = "0";
-      NIX_CFLAGS_COMPILE =
-        (if lib.hasPrefix "aarch64" hostTriple then "-momit-leaf-frame-pointer"
-         else if lib.hasPrefix "x86_64" hostTriple then "-fomit-frame-pointer -momit-leaf-frame-pointer"
-         else "-fomit-frame-pointer")
-        + " -pipe";
+      NIX_CFLAGS_COMPILE = "-pipe";
     } // lib.optionalAttrs isMingw {
       LIBRARY_PATH = "${nativeLibraryPathDir}/lib";
     };
