@@ -153,19 +153,12 @@ let
       mkdir -p ${dependsDir}/sources
       ${stageSources sourceKeys}
 
-      # Disable libzmq TIPC and force 64-byte cacheline size (host getconf varies in sandbox).
-      cp ${../patches/zeromq-disable-tipc.patch} \
-        ${dependsDir}/patches/zeromq/zeromq-disable-tipc.patch
-      sed -i 's|^  patch -p1 < \$(\$(package)_patch_dir)/add_new_include\.patch$|  patch -p1 < $($(package)_patch_dir)/add_new_include.patch \&\& \\\n  patch -p1 < $($(package)_patch_dir)/zeromq-disable-tipc.patch|' \
-        ${dependsDir}/packages/zeromq.mk
-      sed -i '/^\$(package)_patches += add_new_include\.patch$/a\$(package)_patches += zeromq-disable-tipc.patch' \
-        ${dependsDir}/packages/zeromq.mk
-
+      # Force 64-byte cacheline size in libzmq (host getconf varies without /sys in sandbox).
       cp ${../patches/zeromq-force-cacheline-64.patch} \
         ${dependsDir}/patches/zeromq/zeromq-force-cacheline-64.patch
-      sed -i 's|^  patch -p1 < \$(\$(package)_patch_dir)/zeromq-disable-tipc\.patch$|& \&\& \\\n  patch -p1 < $($(package)_patch_dir)/zeromq-force-cacheline-64.patch|' \
+      sed -i 's|^  patch -p1 < \$(\$(package)_patch_dir)/add_new_include\.patch$|  patch -p1 < $($(package)_patch_dir)/add_new_include.patch \&\& \\\n  patch -p1 < $($(package)_patch_dir)/zeromq-force-cacheline-64.patch|' \
         ${dependsDir}/packages/zeromq.mk
-      sed -i '/^\$(package)_patches += zeromq-disable-tipc\.patch$/a\$(package)_patches += zeromq-force-cacheline-64.patch' \
+      sed -i '/^\$(package)_patches += add_new_include\.patch$/a\$(package)_patches += zeromq-force-cacheline-64.patch' \
         ${dependsDir}/packages/zeromq.mk
       grep -q 'zeromq-force-cacheline-64' ${dependsDir}/packages/zeromq.mk \
         || { echo "zeromq.mk patch-wiring seds failed"; exit 1; }
