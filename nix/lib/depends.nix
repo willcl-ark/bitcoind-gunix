@@ -163,10 +163,6 @@ let
       grep -q 'zeromq-force-cacheline-64' ${dependsDir}/packages/zeromq.mk \
         || { echo "zeromq.mk patch-wiring seds failed"; exit 1; }
 
-      # Ensure fontconfig sees depends' freetype headers.
-      sed -i 's|^  \$(package)_cflags += -Wno-implicit-function-declaration$|&\n  $(package)_cflags += -I$(host_prefix)/include/freetype2|' \
-        ${dependsDir}/packages/fontconfig.mk
-
       # Pin baked runtime paths in Qt, libxkbcommon, and xcb-util-cursor to Guix's /bitcoin prefix.
       sed -i 's|-prefix \$(host_prefix)$|-prefix /bitcoin/depends/${hostTriple}|' \
         ${dependsDir}/packages/qt.mk
@@ -190,6 +186,9 @@ let
 
     # Override nixpkgs cc-wrapper's frame-pointer injection to match bare -O2 per arch.
     env = {
+      # depends sets PKG_CONFIG_SYSROOT_DIR=/, yielding -I//build/... which
+      # cc-wrapper's purity check drops because of the leading double slash.
+      NIX_ENFORCE_PURITY = "0";
       NIX_CFLAGS_COMPILE =
         (if lib.hasPrefix "aarch64" hostTriple then "-momit-leaf-frame-pointer"
          else if lib.hasPrefix "x86_64" hostTriple then "-fomit-frame-pointer -momit-leaf-frame-pointer"
