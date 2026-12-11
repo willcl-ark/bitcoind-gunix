@@ -92,8 +92,10 @@ gcc14Stdenv.mkDerivation ({
     export CXX=${hostTriple}-g++
     ${common.stripRandomSeed}
 
-    mkdir -p depends
+    mkdir -p depends "$NIX_BUILD_TOP/bitcoin/depends"
     ln -s ${depends} depends/${hostTriple}
+    # mpgen bakes /build/bitcoin/depends/${hostTriple}/native as its capnp_PREFIX.
+    ln -sfn ${depends} "$NIX_BUILD_TOP/bitcoin/depends/${hostTriple}"
   '' + lib.optionalString (!isMingw) ''
     # Query the ELF dynamic linker path from upstream's setup.sh.
     dynamic_linker=$(

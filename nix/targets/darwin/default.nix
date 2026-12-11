@@ -34,7 +34,7 @@ let
   mkDarwinTarget = { host, arch }:
     let
       dependsSet = pkgs.callPackage ../../lib/depends.nix {
-        inherit common version dependsSrc darwinSdk crossInputs;
+        inherit common dependsSrc darwinSdk crossInputs;
         inherit (pkgs) gcc14Stdenv;
         hostTriple = host;
       };

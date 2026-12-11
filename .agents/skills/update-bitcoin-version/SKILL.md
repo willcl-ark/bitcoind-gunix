@@ -80,6 +80,8 @@ Check each area that changed:
 
 Update `version`, `sourceDateEpoch`, `src.hash`, `detachedSigs`, and any `dependsSources` changes in `nix/release.nix` (plus `README.md` if you update the tracked version note).
 
+- **`dependsSrcHash`:** leave unchanged if `depends/` and `src/ipc/libmultiprocess/` had zero diff (every `dependsPackages.*`, `dependsNoQt`, and `depends` derivation will hit `/nix/store` cache immediately). If either directory changed, update `dependsSrcHash` to the new recursive NAR hash (Nix prints the exact expected hash on the first build, or compute it from the unpacked `bitcoin/{depends,src/ipc/libmultiprocess}` tree via `nix hash path`).
+
 Run static checks first:
 
 ```sh

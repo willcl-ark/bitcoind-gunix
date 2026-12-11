@@ -15,7 +15,6 @@
 , bison
 , flex
 , gperf
-, version
 , dependsSrc
 , hostTriple
 , crossInputs
@@ -27,7 +26,7 @@
 }:
 
 let
-  dependsDir = "bitcoin-${version}/depends";
+  dependsDir = "bitcoin/depends";
   isDarwin = lib.hasInfix "-apple-darwin" hostTriple;
   isMingw = lib.hasInfix "mingw" hostTriple;
   isLinux = !isDarwin && !isMingw;
@@ -145,8 +144,8 @@ let
   commonAttrs = sourceKeys: {
     unpackPhase = ''
       runHook preUnpack
-      cp -a ${dependsSrc}/bitcoin-${version} .
-      chmod -R u+w bitcoin-${version}
+      cp -a ${dependsSrc}/bitcoin .
+      chmod -R u+w bitcoin
       runHook postUnpack
     '';
 
@@ -239,7 +238,7 @@ let
       dependencyCaches = map (dep: packageCaches.${dep}) (packageClosure package);
       sourceKeys = packageSourceKeys.${package} or [ package ];
     in gcc14Stdenv.mkDerivation ((commonAttrs sourceKeys) // {
-      name = "bitcoin-${version}-depends-${hostTriple}-${package}";
+      name = "bitcoin-depends-${hostTriple}-${package}";
       pname = "bitcoin-depends-${hostTriple}-${package}";
 
       buildPhase = ''
@@ -271,7 +270,7 @@ let
       selected = if buildQt then allPackages else noQtPackages;
       flags = baseMakeFlags ++ lib.optionals (!buildQt) [ "NO_QT=1" ];
     in gcc14Stdenv.mkDerivation ((commonAttrs [ ]) // {
-      name = "bitcoin-${version}-depends-${hostTriple}${lib.optionalString (!buildQt) "-noqt"}";
+      name = "bitcoin-depends-${hostTriple}${lib.optionalString (!buildQt) "-noqt"}";
       pname = "bitcoin-depends-${hostTriple}";
 
       buildPhase = ''
@@ -292,7 +291,7 @@ let
         # Rewrite build-time and Guix prefixes in .cmake/.pc files to $out; .a binaries keep /bitcoin.
         find "$out" -type f \( -name '*.cmake' -o -name '*.pc' \) \
           -exec sed -i \
-            -e "s|/build/bitcoin-${version}/depends/${hostTriple}|$out|g" \
+            -e "s|/build/bitcoin/depends/${hostTriple}|$out|g" \
             -e "s|/bitcoin/depends/${hostTriple}|$out|g" {} +
         runHook postInstall
       '';

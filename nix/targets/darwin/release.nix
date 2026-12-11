@@ -61,10 +61,11 @@ gcc14Stdenv.mkDerivation {
     source "$NIX_BUILD_TOP/setup.sh"
     set -u
     mkdir -p "\$INSTALLPATH"
-    mkdir -p depends
+    mkdir -p depends "$NIX_BUILD_TOP/bitcoin/depends"
 
     # Pass 1: non-GUI binaries (build_macos.sh)
     ln -sfn ${dependsNoQt} depends/${hostTriple}
+    ln -sfn ${dependsNoQt} "$NIX_BUILD_TOP/bitcoin/depends/${hostTriple}"
     ln -sfn ${dependsNoQt} /bitcoin/depends/${hostTriple}
 
     cmake -S . -B build \
@@ -84,6 +85,7 @@ gcc14Stdenv.mkDerivation {
 
     # Pass 2: GUI binaries + deploy/package.sh (build_macos_gui.sh)
     ln -sfn ${depends} depends/${hostTriple}
+    ln -sfn ${depends} "$NIX_BUILD_TOP/bitcoin/depends/${hostTriple}"
     ln -sfn ${depends} /bitcoin/depends/${hostTriple}
 
     cmake -S . -B build \

@@ -223,7 +223,7 @@ let
   };
 
   dependsSet = pkgs.callPackage ../../lib/depends.nix {
-    inherit common version dependsSrc;
+    inherit common dependsSrc;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = mingwTriple;
     crossInputs = mingwCrossInputs;

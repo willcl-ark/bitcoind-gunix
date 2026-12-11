@@ -203,7 +203,7 @@ let
   crossInputsNoFp = [ crossGuixGccNoFp crossGuixGccNoFp.bintools ];
 
   dependsSet = pkgs.callPackage ./depends.nix {
-    inherit common version dependsSrc crossInputs;
+    inherit common dependsSrc crossInputs;
     inherit (pkgs) gcc14Stdenv;
     hostTriple = triple;
   };

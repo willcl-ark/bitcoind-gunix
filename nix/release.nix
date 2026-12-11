@@ -10,6 +10,11 @@ in {
     hash = "sha256-uE5W51wjRuNSLhZWraw7cjmZjPVsk8VDBktQKqUZtJE=";
   };
 
+  # Recursive NAR hash of bitcoin/{depends,src/ipc/libmultiprocess}; stays
+  # constant across releases/RCs when neither tree changes so all depends
+  # derivations stay cached in /nix/store.
+  dependsSrcHash = "sha256-Dwollx0m2xd69SJQsahulxYX2WNDbylDn+CQRXWCRLQ=";
+
   # Set to null when a target tag has no bitcoin-detached-sigs tag yet.
   detachedSigs = null;
 

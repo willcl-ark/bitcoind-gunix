@@ -13,11 +13,16 @@ let
     inherit (release.src) url hash;
   };
 
-  # Extract only depends/ and src/ipc/libmultiprocess (the sole local_dir package)
-  # once so per-package depends derivations unpack ~2 MB instead of the full tree.
-  dependsSrc = pkgs.runCommand "bitcoin-${version}-depends-src" { } ''
-    mkdir -p "$out"
-    tar -xzf ${src} -C "$out" \
+  # Fixed-output slice of depends/ and src/ipc/libmultiprocess under a
+  # version-independent prefix so releases with identical depends/ hit /nix/store
+  # cache for every per-package depends derivation without ca-derivations.
+  dependsSrc = pkgs.runCommand "bitcoin-depends-src" {
+    outputHashMode = "recursive";
+    outputHashAlgo = "sha256";
+    outputHash = release.dependsSrcHash;
+  } ''
+    mkdir -p "$out/bitcoin"
+    tar --strip-components=1 -xzf ${src} -C "$out/bitcoin" \
       bitcoin-${version}/depends \
       bitcoin-${version}/src/ipc/libmultiprocess
   '';
