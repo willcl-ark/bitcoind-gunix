@@ -119,9 +119,24 @@ let
     x86_64-linux = targets.x86_64-linux-gnu.packaged;
     aarch64-linux = targets.aarch64-linux-gnu.packaged;
   }.${buildSystem};
+
+  # GC root pinning all cross toolchains, dependsSrc, and per-package depends caches.
+  cachePaths =
+    [ src dependsSrc ]
+    ++ lib.concatMap (t:
+      [ t.dependsNoQt t.depends ]
+      ++ builtins.attrValues t.dependsPackages
+      ++ builtins.attrValues (lib.filterAttrs
+        (n: v: lib.isDerivation v && (signedFlow || (n != "signapple" && n != "osslsigncode")))
+        t.toolchain)
+    ) (builtins.attrValues targets);
+
+  cache = pkgs.writeText "bitcoin-gunix-cache-${version}"
+    (lib.concatMapStringsSep "\n" toString cachePaths + "\n");
 in {
   packages = {
     default = nativePackage;
+    inherit cache;
     noncodesigned-sha256sums = noncodesignedSha256sums;
     source-archive = sourceDistArchive;
 
@@ -142,7 +157,7 @@ in {
   };
 
   legacyPackages = {
-    inherit targets src;
+    inherit targets src version;
   } // lib.optionalAttrs signedFlow {
     inherit detachedSigs;
   };

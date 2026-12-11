@@ -18,6 +18,12 @@ Requires Nix with flakes enabled. Package names refer to the **target**,
 regardless of whether the build host is `x86_64-linux` or `aarch64-linux`.
 
 ```sh
+# Guix-like workflow via just (builds + pins toolchains/depends GC root at .gc-root-cache)
+just build                    # all 21 non-codesigned artifacts -> noncodesigned.SHA256SUMS.built
+just codesign                 # all 28 artifacts (when detachedSigs is set) -> all.SHA256SUMS.built
+just cache                    # pin toolchains & depends GC root without building bitcoind
+GUIX_SIGS_REPO=~/guix.sigs SIGNER=keyid[=name] just attest
+
 # Build the native host target (x86_64-linux-gnu on x86_64, aarch64-linux-gnu on aarch64)
 nix build --print-build-logs
 
