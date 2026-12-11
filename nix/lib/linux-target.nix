@@ -6,10 +6,6 @@
 , pkgsCrossOverlays ? [ ]
 , glibcPatches ? [ ]
 , glibcConfigureFlags ? [ ]
-# Remove extra sections from glibc shared objects whose BFD section ids shift
-# ld's long-branch / Cortex-A8 stub ordering on ppc64 and armhf.
-, glibcStripSharedSections ? [ ]
-, glibcStripSharedFiles ? null
 , gccFilterFlags ? [ ]
 , gccArchFlags ? [ ]
 , gccConfigureFlags ? [ ]
@@ -47,6 +43,7 @@ let
       (builtins.filter (f: !(builtins.elem f gccFilterFlags)) (o.configureFlags or [ ]))
       ++ [
         "--enable-default-pie=yes"
+        "--disable-tm-clone-registry"
         "--with-as=${crossBinutils}/bin/${triple}-as"
         "--with-ld=${crossBinutils}/bin/${triple}-ld"
       ]
@@ -126,12 +123,6 @@ let
       mkdir -p $static/lib
       cp $bin/bin/getconf $bin/bin/getconf_
       mv $bin/bin/getconf_ $bin/bin/getconf
-    '' + lib.optionalString (glibcStripSharedSections != [ ]) ''
-      for f in ${if glibcStripSharedFiles == null then "$out/lib/*.so*" else lib.concatMapStringsSep " " (n: "$(readlink -f $out/lib/${n})") glibcStripSharedFiles}; do
-        [ -L "$f" ] && continue
-        head -c4 "$f" | grep -q ELF || continue
-        ${crossBinutils}/bin/${triple}-objcopy ${lib.concatMapStringsSep " " (s: "--remove-section=${s}") glibcStripSharedSections} "$f"
-      done
     '';
   });
 

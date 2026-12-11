@@ -12,6 +12,4 @@ mkLinuxTarget {
   triple = "powerpc64-linux-gnu";
   pnameSuffix = "ppc64";
   nixpkgsPath = nixpkgsPpc64;
-  # Strip .gnu.attributes so ld's BFD section ids match Guix's long-branch stub order.
-  glibcStripSharedSections = [ ".gnu.attributes" ];
 }

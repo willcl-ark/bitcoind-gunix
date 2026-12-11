@@ -16,8 +16,5 @@ mkLinuxTarget {
   pnameSuffix = "armhf";
   gccArchFlags = [ "--with-arch=armv7-a" "--with-mode=thumb" "--with-fpu=neon" ];
   gccNativeInputs = [ gawk530 ];
-  # Match Guix's glibc shared-object section counts (BFD section ids order ld's ARM stubs).
-  glibcStripSharedSections = [ ".ARM.extab" ];
-  glibcStripSharedFiles = [ "libc.so.6" "libpthread.so.0" ];
   extraCXXFLAGS = "-Wno-psabi";
 }
