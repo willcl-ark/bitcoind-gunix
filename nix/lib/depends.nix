@@ -206,20 +206,15 @@ let
       unset CC CXX AR RANLIB NM STRIP OBJCOPY OBJDUMP
       ${common.stripRandomSeed}
     '';
-  } // lib.optionalAttrs isLinux {
-    # Preseed Qt's posix ipc feature checks to match Guix's container (adds two empty STT_FILE entries in .dbg).
-    postPatch = ''
-      sed -i 's|-DCMAKE_PREFIX_PATH=$(host_prefix)$|-DCMAKE_PREFIX_PATH=$(host_prefix) -DHAVE_GETTIME=ON -DHAVE_SHM_OPEN_SHM_UNLINK=ON -DTEST_posix_shm=ON -DTEST_posix_sem=ON|' \
-        packages/qt.mk
-      grep -q 'TEST_posix_shm' packages/qt.mk || { echo "qt.mk posix preseed sed failed"; exit 1; }
-    '';
-  } // lib.optionalAttrs (isDarwin || isMingw) {
+
     # Hide host glibc from CMake find_library so WrapRt / zeromq don't pick up host ELF librt.so.
+    # On Linux, preseed Qt's posix ipc probes to match Guix (target librt.so's DT_NEEDED
+    # libpthread.so.0 doesn't resolve in CMake try_compile without -rpath-link).
     postPatch = ''
       sed -i 's|^\$(1)_cmake += -DCMAKE_SYSTEM_NAME=\$(\$(host_os)_cmake_system_name)$|&\n$(1)_cmake += -DCMAKE_SYSTEM_IGNORE_PATH=${gcc14Stdenv.cc.libc}/lib|' \
         funcs.mk
       grep -q 'CMAKE_SYSTEM_IGNORE_PATH' funcs.mk || { echo "funcs.mk ignore-path sed failed"; exit 1; }
-      sed -i 's|^\$(package)_cmake_opts += ${if isDarwin then "-DQT_NO_APPLE_SDK_MAX_VERSION_CHECK=ON" else ''-DCMAKE_SYSTEM_NAME=\$(\$(host_os)_cmake_system_name)''}$|&\n$(package)_cmake_opts += -DCMAKE_SYSTEM_IGNORE_PATH=${gcc14Stdenv.cc.libc}/lib|' \
+      sed -i 's|^\$(package)_cmake_opts := -DCMAKE_PREFIX_PATH=\$(host_prefix)$|&\n$(package)_cmake_opts += -DCMAKE_SYSTEM_IGNORE_PATH=${gcc14Stdenv.cc.libc}/lib${lib.optionalString isLinux " -DHAVE_GETTIME=ON -DHAVE_SHM_OPEN_SHM_UNLINK=ON -DTEST_posix_shm=ON -DTEST_posix_sem=ON"}|' \
         packages/qt.mk
       grep -q 'CMAKE_SYSTEM_IGNORE_PATH' packages/qt.mk || { echo "qt.mk ignore-path sed failed"; exit 1; }
     '';
