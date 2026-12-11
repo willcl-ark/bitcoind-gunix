@@ -1,21 +1,17 @@
 # Bitcoin Core release metadata: everything that changes on a release or RC bump.
 let
-  version = "32.0";
+  version = "32.2rc1";
 in {
   inherit version;
-  sourceDateEpoch = 1792588906;
+  sourceDateEpoch = 1796929795;
 
   src = {
     url = "https://github.com/bitcoin/bitcoin/archive/refs/tags/v${version}.tar.gz";
-    hash = "sha256-lHUfic44I0vLUbRA63tZkmARyAt0ws75j13CDGWSsJ4=";
+    hash = "sha256-uE5W51wjRuNSLhZWraw7cjmZjPVsk8VDBktQKqUZtJE=";
   };
 
   # Set to null when a target tag has no bitcoin-detached-sigs tag yet.
-  detachedSigs = {
-    url = "https://github.com/bitcoin-core/bitcoin-detached-sigs";
-    rev = "f542f52a2ad38173ae554f81b0781a05f5a8e120"; # v32.0
-    hash = "sha256-cZyc2Lauvvqkd9a8vNMgR81XPqfrj6B0U4QDUYzfTN0=";
-  };
+  detachedSigs = null;
 
   # Upstream depends/packages/*.mk + qt_details.mk source tarballs.
   # Each entry falls back to https://bitcoincore.org/depends-sources/.

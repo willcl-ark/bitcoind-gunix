@@ -10,7 +10,7 @@ Guix-matching cross toolchains:
 - **macOS** (`x86_64`, `arm64`): bare Clang/LLD 19.1.7 + extracted Xcode SDK
 - **Windows** (`win64`): GCC 14.3.0 / mingw-w64 13.0.0 / binutils 2.46.0 + NSIS 3.11
 
-Currently tracking Bitcoin Core **v32.0** (see `nix/release.nix`).
+Currently tracking Bitcoin Core **v32.2rc1** (see `nix/release.nix`).
 
 ## Build
 
