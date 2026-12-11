@@ -5,7 +5,7 @@ Reproduce Bitcoin Core's Guix release artifacts byte-for-byte with Nix for all
 
 ## Architecture
 
-- **`nix/release.nix`** — everything that changes on a Bitcoin Core release or RC bump (`version`, `sourceDateEpoch`, `src`, `detachedSigs`, `dependsSources`). Set `detachedSigs = null` when no `bitcoin-detached-sigs` tag exists yet.
+- **`nix/release.nix`** — everything that changes on a Bitcoin Core release or RC bump (`version`, `sourceDateEpoch`, `src`, `dependsSrcHash`, `detachedSigs`, `dependsSources`). Set `detachedSigs = null` when no `bitcoin-detached-sigs` tag exists yet.
 - **`nix/pins.nix`** — Guix time-machine toolchain and tool pins (`glibc`, `linuxHeaders`, `binutils`, `gawk`, `darwinSdk`, `nsis`, `signapple`, `elfesteem`, `certvalidator`, `osslsigncode`).
 - **`nix/lib/`** — shared helpers (`common.nix`), cross binutils/headers/Linux target generator (`linux-target.nix`), `depends.nix`, two-pass CMake builder (`release-cross.nix`), upstream `package.sh` runner (`package.nix`), `guix-setup.sh`, `gzip6.c`, and checksum aggregator (`sha256sums.nix`).
 - **`nix/targets/`** — per-target configurations feeding `default.nix` and `flake.nix`.
@@ -28,9 +28,13 @@ Reproduce Bitcoin Core's Guix release artifacts byte-for-byte with Nix for all
 
 ## Retargeting to a New Release
 
+See `.agents/skills/update-bitcoin-version/SKILL.md` for the full procedure:
+
 1. Update `nix/release.nix` (`version`, `sourceDateEpoch` from `git log --format=%at -1`, `src.hash`, and `detachedSigs` or `null`).
-2. Compare upstream `contrib/guix/` and `depends/` diffs between the old and new tags; if the Guix time-machine commit or any `depends/packages/*.mk` version changed, update `nix/pins.nix` and `nix/release.nix` (`dependsSources`).
-3. Build with `nix build` (or `.#noncodesigned-sha256sums`) and diff `result` against `bitcoin-core/guix.sigs`.
+2. Compare upstream `contrib/guix/`, `depends/`, and `src/ipc/libmultiprocess/` diffs between the old and new tags:
+   - Leave `dependsSrcHash` untouched if `depends/` and `src/ipc/libmultiprocess/` are unchanged (all `depends` derivations stay cached in `/nix/store`); otherwise update `dependsSrcHash` to the new recursive NAR hash.
+   - If the Guix time-machine commit or any `depends/packages/*.mk` version changed, update `nix/pins.nix` and `nix/release.nix` (`dependsSources`).
+3. Build with `nix build` (or `.#noncodesigned-sha256sums` / `nix run .`) and diff against `bitcoin-core/guix.sigs`.
 
 ## Localizing a Hash Mismatch
 
