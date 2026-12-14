@@ -16,7 +16,11 @@ in {
   dependsSrcHash = "sha256-Dwollx0m2xd69SJQsahulxYX2WNDbylDn+CQRXWCRLQ=";
 
   # Set to null when a target tag has no bitcoin-detached-sigs tag yet.
-  detachedSigs = null;
+  detachedSigs = {
+    url = "https://github.com/bitcoin-core/bitcoin-detached-sigs";
+    rev = "d398bc380d4ffcc7a921931b450a55289c77d530"; # v32.2rc1
+    hash = "sha256-rzG7CZRnoCYYAYDRbe+TbnIMBPwEWn23TbZmi/ICPIc=";
+  };
 
   # Upstream depends/packages/*.mk + qt_details.mk source tarballs.
   # Each entry falls back to https://bitcoincore.org/depends-sources/.
