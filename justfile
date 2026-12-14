@@ -3,16 +3,21 @@
 
 nix_build_args := env("NIX_BUILD_ARGS", "")
 
-# Build all 21 non-codesigned artifacts and pin toolchains/depends against GC.
+default:
+    just --list
+
+# Build all 21 non-codesigned artifacts and pin toolchains/depends/artifacts against GC.
 build:
     nix build .#noncodesigned-sha256sums -o noncodesigned.SHA256SUMS.built {{nix_build_args}}
     nix build .#cache -o .gc-root-cache {{nix_build_args}}
+    nix build .#noncodesigned-artifacts -o .gc-root-artifacts {{nix_build_args}}
     cat noncodesigned.SHA256SUMS.built
 
-# Build all 28 artifacts (including detached codesignatures) and pin cache against GC.
+# Build all 28 artifacts (including detached codesignatures) and pin cache/artifacts against GC.
 codesign:
     nix build .#sha256sums -o all.SHA256SUMS.built {{nix_build_args}}
     nix build .#cache -o .gc-root-cache {{nix_build_args}}
+    nix build .#noncodesigned-artifacts -o .gc-root-artifacts {{nix_build_args}}
     cat all.SHA256SUMS.built
 
 # Pin all cross toolchains and per-package depends caches as a local GC root.

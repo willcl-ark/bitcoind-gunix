@@ -1,7 +1,7 @@
 # Local build artifacts and external resources, never committed
 /result
 /result-*
-/.gc-root-cache
+/.gc-root-*
 /*.SHA256SUMS.built
 /shell.nix
 /bitcoin/

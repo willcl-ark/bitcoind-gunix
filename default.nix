@@ -133,10 +133,18 @@ let
 
   cache = pkgs.writeText "bitcoin-gunix-cache-${version}"
     (lib.concatMapStringsSep "\n" toString cachePaths + "\n");
+
+  # GC root pinning the 21 non-codesigned release artifacts (source-archive + all 8
+  # packaged target directories) so a later `just codesign` stays instant across GC.
+  noncodesignedArtifacts = pkgs.writeText "bitcoin-gunix-noncodesigned-artifacts-${version}"
+    (lib.concatMapStringsSep "\n" toString (
+      [ sourceDistArchive ] ++ map (t: t.packaged) (builtins.attrValues targets)
+    ) + "\n");
 in {
   packages = {
     default = nativePackage;
     inherit cache;
+    noncodesigned-artifacts = noncodesignedArtifacts;
     noncodesigned-sha256sums = noncodesignedSha256sums;
     source-archive = sourceDistArchive;
 
